@@ -1,0 +1,69 @@
+import "server-only";
+
+import { Resend } from "resend";
+import { supabaseServer } from "./supabase-server";
+
+export type NotificationType = "request_created" | "request_accepted" | "request_declined";
+
+type NotificationInput = {
+  requestId: string;
+  type: NotificationType;
+  recipient: string | null;
+  subject: string;
+  html: string;
+};
+
+const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
+const from = process.env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev";
+
+export async function sendNotification(input: NotificationInput): Promise<"sent" | "failed"> {
+  let status: "sent" | "failed" = "failed";
+
+  try {
+    if (!input.recipient) throw new Error("The recipient has no email address.");
+    if (!resend) throw new Error("RESEND_API_KEY is missing.");
+
+    const result = await resend.emails.send({
+      from,
+      to: input.recipient,
+      subject: input.subject,
+      html: input.html,
+    });
+    if (result.error) throw new Error(result.error.message);
+    status = "sent";
+  } catch (error) {
+    console.error("[notifications] " + input.type + " email failed", error);
+  }
+
+  const { error: recordError } = await supabaseServer.from("notifications").insert({
+    request_id: input.requestId,
+    type: input.type,
+    recipient: input.recipient ?? "missing-recipient",
+    status,
+  });
+  if (recordError) console.error("[notifications] could not record notification", recordError);
+
+  return status;
+}
+
+export function appUrl(path: string) {
+  return (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000") + path;
+}
+
+export function emailDate(value: string) {
+  return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" }).format(new Date(value));
+}
+
+export function emailTime(value: string) {
+  return new Intl.DateTimeFormat("en-GB", { timeStyle: "short" }).format(new Date(value));
+}
+
+export function escapeHtml(value: string) {
+  return value.replace(/[&<>'"]/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "'": "&#39;",
+    '"': "&quot;",
+  })[character] ?? character);
+}
