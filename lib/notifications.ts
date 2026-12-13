@@ -47,7 +47,7 @@ export async function sendNotification(input: NotificationInput): Promise<"sent"
 }
 
 export function appUrl(path: string) {
-  return (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000") + path;
+  return new URL(path, process.env.APP_URL ?? "http://localhost:3000").toString();
 }
 
 export function emailDate(value: string) {

@@ -32,6 +32,10 @@
 
 ## Email onboarding
 
+## Hosting
+
+- Vercel and Supabase are used off the shelf so there are no servers of our own to run for the class demo. The trade-off is depending on their free-tier limits, availability, and deployment conventions.
+
 ## Notifications
 
 - Why email: a neighbour is not expected to watch the app continuously, so a new request has to reach her attention outside the app.

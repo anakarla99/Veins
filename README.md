@@ -1,6 +1,6 @@
 # veins
 
-Veins helps rural dog owners ask a trusted neighbour to watch their dogs. This scaffold has no UI or booking endpoints yet.
+Veins helps rural dog owners ask a trusted neighbour to watch their dogs.
 
 ## Run the scaffold
 
@@ -15,6 +15,19 @@ Veins helps rural dog owners ask a trusted neighbour to watch their dogs. This s
 3. Run the migration once, then run the seed script. The seed can be rerun without duplicating rows.
 4. In Table Editor, verify that Pere owns Bruno, Luna, and Kira, and that Marta, Jordi, and Carme appear in the neighbours table.
 
-All tables have row-level security enabled without client policies. Use the dashboard to inspect the seed data for now. Authentication, participant policies, and application database access are deferred.
+The development policies are intentionally open because authentication is not part of this demo. Replace them with participant-scoped policies when auth is added.
+
+## Deploying
+
+1. Push the repository to GitHub and import it into Vercel as a Next.js project.
+2. In Vercel Project Settings → Environment Variables, add these runtime variables:
+   - NEXT_PUBLIC_SUPABASE_URL
+   - NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+   - RESEND_API_KEY (server-only; never prefix it with NEXT_PUBLIC_)
+   - APP_URL set to the deployed URL, for example https://veins-example.vercel.app
+3. Add DEMO_EMAIL too if you use the seed template; replace the {{DEMO_EMAIL}} placeholders in supabase/seed.sql before running it in Supabase SQL Editor.
+4. Deploy, then verify /api/health, /owner, and /neighbour.
+
+NEXT_PUBLIC_ is intentional only for the Supabase browser URL and publishable key. The Resend key and APP_URL are read only by server code.
 
 See [DECISIONS.md](DECISIONS.md) for what the scaffold uses and what it leaves for later.
