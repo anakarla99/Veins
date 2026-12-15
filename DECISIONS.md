@@ -2,6 +2,9 @@
 
 ## Off the shelf
 
+- Why a database: the owner and the neighbour are on different phones, so a request has to live somewhere other than one browser.
+- Trade-off: Supabase Postgres off the shelf for hosting, backups and SQL tooling; the schema, constraints and ownership rules are mine, so a request can never contain another owner's dog.
+
 - **Next.js App Router and TypeScript** provide routing and type checking without a custom server. The app now uses the root route for the owner flow and keeps the process health check at `/api/health`.
 - **Supabase Postgres** provides a relational database, SQL tooling, and row-level security. Foreign keys and checks enforce invariants even when data is written outside the app.
 
@@ -30,8 +33,6 @@
 - **Neighbour actions** update the shared request status to `accepted` or `declined`, and insert short messages into `checkins`. The open development grants and policies make those writes possible before auth; production policies must scope them to the signed-in neighbour and request participants.
 - **Declined requests** stay visible to Pere with their declined status and offer the existing request flow again so he can choose another neighbour.
 
-## Email onboarding
-
 ## Hosting
 
 - Vercel and Supabase are used off the shelf so there are no servers of our own to run for the class demo. The trade-off is depending on their free-tier limits, availability, and deployment conventions.
@@ -42,5 +43,16 @@
 - Delivery trade-off: Resend is used off the shelf for delivery and provider operations. The app owns the email templates, trigger logic, and notifications audit rows so the feature stays easy to explain and test.
 - Why not WhatsApp yet: WhatsApp Business API would add business verification, phone-number/provider setup, template approval, and another operational surface. Email is enough for this class demo, so WhatsApp can be a later channel.
 - Failure behavior: the request or status change is authoritative. A failed email is logged as a failed notification and never blocks the page action.
+
+## What changed after user testing
+
+- Testers saw that an unrelated dog's missing care details blocked the request; the form now validates and asks for details only for dogs selected in this request.
+- Testers were asked to identify a neighbour before choosing one; the new-request screen now contains only dates, times and dogs, with neighbour names appearing on the next screen.
+- Testers could reach an empty neighbour list with no next step; the flow now explains that nobody is available for those dates and offers a change-dates action.
+
+## Demo limitations
+
+- Until a Resend sending domain is verified, the free plan only delivers to my own account address, so demo email for both Pere and Marta goes to my inbox.
+- A row in the notifications table is the evidence that the app attempted the send and records whether it succeeded or failed.
 
 - **Resend** is configured with a local `RESEND_API_KEY` from the free plan. Resend currently lists 3,000 transactional emails per month, a 100-email daily limit, and up to 3 verified domains on Free; until a sending domain is verified, the demo uses the account email for both Pere and Marta in `supabase/seed.sql`.
