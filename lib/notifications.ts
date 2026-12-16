@@ -1,7 +1,7 @@
 import "server-only";
 
 import { Resend } from "resend";
-import { supabaseServer } from "./supabase-server";
+import { createSupabaseAdminClient } from "./supabase-admin";
 
 export type NotificationType = "request_created" | "request_accepted" | "request_declined";
 
@@ -35,7 +35,7 @@ export async function sendNotification(input: NotificationInput): Promise<"sent"
     console.error("[notifications] " + input.type + " email failed", error);
   }
 
-  const { error: recordError } = await supabaseServer.from("notifications").insert({
+  const { error: recordError } = await createSupabaseAdminClient().from("notifications").insert({
     request_id: input.requestId,
     type: input.type,
     recipient: input.recipient ?? "missing-recipient",

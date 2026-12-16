@@ -7,30 +7,35 @@
 
 - **Next.js App Router and TypeScript** provide routing and type checking without a custom server. The app now uses the root route for the owner flow and keeps the process health check at `/api/health`.
 - **Supabase Postgres** provides a relational database, SQL tooling, and row-level security. Foreign keys and checks enforce invariants even when data is written outside the app.
+- **Authentication is required** because people are trusting each other with their animals: each person must be who they say they are and see only their own data. Supabase Auth with Google provides off-the-shelf identity, sessions, and password security. The profile model, connection rules, and data scoping are ours.
 
 ## Custom
 
 - **Care requests** connect one owner and one neighbour. A join table lets an owner include several dogs; composite foreign keys prevent a request from including another owner's dog. Times use `timestamptz` so they represent unambiguous instants, and a check requires the end to follow the start.
 - **Care updates and feedback** belong to the request. A request can have many check-ins and at most one rating; stars are limited to 1–5 and a thank-you note is optional.
 - **Request status** defaults to pending. The database limits the possible values, but does not yet enforce who can change them or which transitions are valid.
-- **Trust and access** are not inferred from the neighbour directory. Invitation, authentication, and participant access rules are deferred until the workflow is designed. Client access starts closed rather than exposing the records.
-- **Development seed data** uses stable identifiers so it can be reapplied without assuming that people's or dogs' names are unique.
+- **Completed sits** record a completed_at timestamp when the accepted sitter marks the sit done. This makes the North Star metric measurable: repeat bookings are completed requests where the same requester and sitter book again within 90 days of that timestamp. The owner can then leave one 1–5 rating and optional thank-you note.
+- **Invite-only connections** preserve the product claim that neighbours already trust each other; an open directory of strangers would be a different product. A single-use link becomes an accepted mutual connection only after its recipient signs in with Google.
+- **Production access control** replaces the old development policies. Anonymous access is revoked; RLS scopes dogs to their owner, requests/check-ins/ratings to request participants, and connections to their members. Profiles expose a full row only to their owner; a restricted display-name view supports legitimate request and connection screens without exposing email.
+
+## Identity and views
+
+- A single profile is keyed by the Supabase Auth user id. The same person can ask for help from `/owner` and give it from `/neighbour`; neither route represents a fixed demo person.
+- Supabase's Auth trigger creates a profile on first sign-in. The old seeded owners, neighbours, dogs, requests and related rows are intentionally removed during cut-over because fixed demo UUIDs cannot be honestly linked to Google identities.
 
 ## Owner flow
 
-- **Current owner seam** is the single `CURRENT_OWNER_ID` constant in `lib/current-owner.ts`. It currently points to Pere and is the only identity assumption the UI makes; authentication can replace it later.
+- **Session identity** comes from the verified Supabase session in each server route and the browser client. Row-level policies enforce the same data boundaries at the database layer.
 - **Browser Supabase client** uses the project publishable key from `.env.local` and reads the owner, dogs, neighbours, requests, request dogs, and check-ins directly. Creating a request inserts the parent request first, then its `request_dogs` rows, with a best-effort cleanup if the child insert fails.
-- **Development RLS policies** in `20261213010000_owner_flow_policies.sql` temporarily allow public reads and request creation because there is no auth identity yet. They are intentionally broad and must be replaced with participant-scoped policies before production.
-- **Pitch trade-off:** open policies in development, real per-user policies would come with auth.
+- **Production RLS policies** are participant-scoped and enforced by Postgres in addition to session checks in route handlers. A rollback-only cross-account SQL test verifies that an unrelated authenticated account cannot read another person's profile, dogs, requests, check-ins, or connections.
 - **Neighbour distance and trust copy** are presentation metadata in `app/page.tsx` because the current `neighbours` table stores only ids and names. They can move into database columns when the directory model is designed.
 - **Validation** happens inline before the neighbour screen: the date must be after today, end must follow start, and at least one dog must be selected. No browser alerts are used.
 
 ## Neighbour flow
 
-- **Current neighbour seam** is the single `CURRENT_NEIGHBOUR_ID` constant in `lib/current-neighbour.ts`. It currently points to Marta and can be replaced by the authenticated neighbour later.
-- **Two demo routes** keep the owner and neighbour experiences independently reachable at `/owner` and `/neighbour`; the root route remains the owner view for the existing demo entry point.
+- **Two views** keep asking and helping independently reachable at `/owner` and `/neighbour`; both use the signed-in person's session.
 - **Dog care details** live in `dogs.care_details` so the neighbour reads the same care instructions as the owner data, rather than relying on a second hardcoded directory.
-- **Neighbour actions** update the shared request status to `accepted` or `declined`, and insert short messages into `checkins`. The open development grants and policies make those writes possible before auth; production policies must scope them to the signed-in neighbour and request participants.
+- **Neighbour actions** update the shared request status and insert short messages into check-ins; database policies allow those writes only for the appropriate signed-in participant.
 - **Declined requests** stay visible to Pere with their declined status and offer the existing request flow again so he can choose another neighbour.
 
 ## Hosting
@@ -42,6 +47,7 @@
 - Why email: a neighbour is not expected to watch the app continuously, so a new request has to reach her attention outside the app.
 - Delivery trade-off: Resend is used off the shelf for delivery and provider operations. The app owns the email templates, trigger logic, and notifications audit rows so the feature stays easy to explain and test.
 - Why not WhatsApp yet: WhatsApp Business API would add business verification, phone-number/provider setup, template approval, and another operational surface. Email is enough for this class demo, so WhatsApp can be a later channel.
+- **WhatsApp invite sharing** uses a wa.me link only, which opens WhatsApp with an invite message and needs no API approval. The WhatsApp Business API remains a later delivery channel because it needs Meta approval.
 - Failure behavior: the request or status change is authoritative. A failed email is logged as a failed notification and never blocks the page action.
 
 ## What changed after user testing

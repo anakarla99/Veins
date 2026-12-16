@@ -1,15 +1,17 @@
 import { appUrl, emailDate, emailTime, escapeHtml, sendNotification } from "../../../lib/notifications";
-import { supabaseServer } from "../../../lib/supabase-server";
+import { requireUser } from "../../../lib/supabase-server";
+import { createSupabaseAdminClient } from "../../../lib/supabase-admin";
 
 type CreateRequestBody = {
-  ownerId?: string;
-  neighbourId?: string;
+  sitterId?: string;
   start?: string;
   end?: string;
   dogIds?: string[];
 };
 
 export async function POST(request: Request) {
+  const { supabase, user } = await requireUser();
+  if (!user) return Response.json({ error: "Sign in required." }, { status: 401 });
   let body: CreateRequestBody;
   try {
     body = await request.json() as CreateRequestBody;
@@ -17,8 +19,8 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  if (!body.ownerId || !body.neighbourId || !body.start || !body.end || !Array.isArray(body.dogIds) || body.dogIds.length === 0) {
-    return Response.json({ error: "Owner, neighbour, dates, and at least one dog are required." }, { status: 400 });
+  if (!body.sitterId || !body.start || !body.end || !Array.isArray(body.dogIds) || body.dogIds.length === 0) {
+    return Response.json({ error: "A sitter, dates, and at least one dog are required." }, { status: 400 });
   }
 
   const start = new Date(body.start);
@@ -27,29 +29,30 @@ export async function POST(request: Request) {
     return Response.json({ error: "End time must be after start time." }, { status: 400 });
   }
 
-  const { data: requestRow, error: requestError } = await supabaseServer
+  const { data: requestRow, error: requestError } = await supabase
     .from("requests")
-    .insert({ owner_id: body.ownerId, neighbour_id: body.neighbourId, start: start.toISOString(), end: end.toISOString(), status: "pending" })
+    .insert({ requester_id: user.id, sitter_id: body.sitterId, start: start.toISOString(), end: end.toISOString(), status: "pending" })
     .select("id")
     .single();
   if (requestError || !requestRow) return Response.json({ error: requestError?.message ?? "Could not create request." }, { status: 500 });
 
   const requestId = requestRow.id as string;
-  const { error: dogsError } = await supabaseServer.from("request_dogs").insert(
-    body.dogIds.map((dogId) => ({ request_id: requestId, dog_id: dogId, owner_id: body.ownerId })),
+  const { error: dogsError } = await supabase.from("request_dogs").insert(
+    body.dogIds.map((dogId) => ({ request_id: requestId, dog_id: dogId, requester_id: user.id })),
   );
   if (dogsError) {
-    await supabaseServer.from("request_dogs").delete().eq("request_id", requestId);
-    await supabaseServer.from("requests").delete().eq("id", requestId);
+    await supabase.from("request_dogs").delete().eq("request_id", requestId);
+    await supabase.from("requests").delete().eq("id", requestId);
     return Response.json({ error: dogsError.message }, { status: 500 });
   }
 
+  const admin = createSupabaseAdminClient();
   const [ownerResult, neighbourResult, dogsResult] = await Promise.all([
-    supabaseServer.from("owners").select("name").eq("id", body.ownerId).single(),
-    supabaseServer.from("neighbours").select("name,email").eq("id", body.neighbourId).single(),
-    supabaseServer.from("dogs").select("name").in("id", body.dogIds),
+    admin.from("profiles").select("display_name").eq("id", user.id).single(),
+    admin.from("profiles").select("display_name,email").eq("id", body.sitterId).single(),
+    supabase.from("dogs").select("name").in("id", body.dogIds),
   ]);
-  const ownerName = ownerResult.data?.name ?? "Your neighbour";
+  const ownerName = ownerResult.data?.display_name ?? "Your neighbour";
   const neighbour = neighbourResult.data;
   const dogNames = (dogsResult.data ?? []).map((dog) => dog.name);
   const dogCount = body.dogIds.length;

@@ -1,8 +1,10 @@
-import { supabaseServer } from "../../../../../lib/supabase-server";
+import { requireUser } from "../../../../../lib/supabase-server";
 
-type CareBody = { ownerId?: string; careDetails?: string };
+type CareBody = { careDetails?: string };
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { supabase, user } = await requireUser();
+  if (!user) return Response.json({ error: "Sign in required." }, { status: 401 });
   let body: CareBody;
   try {
     body = await request.json() as CareBody;
@@ -11,18 +13,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
   const { id } = await params;
   const careDetails = body.careDetails?.trim() ?? "";
-  if (!id || !body.ownerId || !careDetails) {
+  if (!id || !careDetails) {
     return Response.json({ error: "Care details are required for the selected dog." }, { status: 400 });
   }
   if (careDetails.length > 1000) {
     return Response.json({ error: "Keep care details under 1,000 characters." }, { status: 400 });
   }
 
-  const { data, error } = await supabaseServer
+  const { data, error } = await supabase
     .from("dogs")
     .update({ care_details: careDetails })
     .eq("id", id)
-    .eq("owner_id", body.ownerId)
+    .eq("owner_id", user.id)
     .select("id,care_details")
     .maybeSingle();
   if (error) return Response.json({ error: error.message }, { status: 500 });

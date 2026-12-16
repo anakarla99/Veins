@@ -1,33 +1,40 @@
-# veins
+# Veins
 
-Veins helps rural dog owners ask a trusted neighbour to watch their dogs.
+Veins helps people arrange dog care with neighbours they already know.
 
-## Run the scaffold
+## Local development
 
-1. Install Node.js 22 LTS or newer.
-2. From the project directory, run `npm install` and then `npm run dev`.
-3. Open http://localhost:3000/api/health. It should return `{"status":"ok"}`. This checks the Next.js server only; there is no app-to-database connection yet.
+1. Install Node.js 22 or newer, then run `npm install` and `npm run dev`.
+2. Copy the environment variable names below into `.env.local`; `.env*` is ignored by Git.
+3. Apply the migrations in `supabase/migrations` in timestamp order to a disposable Supabase project.
+4. Enable Google sign-in, configure the callback URL, and open `http://localhost:3000`.
 
-## Set up Supabase after reviewing the SQL
+## Environment variables
 
-1. Create a Supabase development project and open its SQL Editor.
-2. Review [the schema migration](supabase/migrations/20261213000000_initial_schema.sql) and [the seed script](supabase/seed.sql).
-3. Run the migration once, then run the seed script. The seed can be rerun without duplicating rows.
-4. In Table Editor, verify that Pere owns Bruno, Luna, and Kira, and that Marta, Jordi, and Carme appear in the neighbours table.
+| Variable | Where it is used | Browser-visible |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase browser and server clients | Yes — this is an endpoint, not a secret |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase browser and server clients | Yes — safe only with RLS enabled |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-side notification/contact lookup only | No — never prefix with `NEXT_PUBLIC_` |
+| `RESEND_API_KEY` | Server-side email delivery | No |
+| `RESEND_FROM_EMAIL` | Optional verified sender address | No |
+| `APP_URL` | Links in transactional emails | No |
 
-The development policies are intentionally open because authentication is not part of this demo. Replace them with participant-scoped policies when auth is added.
+Do not put a Supabase service-role key, Resend key, or OAuth client secret in a `NEXT_PUBLIC_` variable.
 
-## Deploying
+## Supabase and Google OAuth setup
 
-1. Push the repository to GitHub and import it into Vercel as a Next.js project.
-2. In Vercel Project Settings → Environment Variables, add these runtime variables:
-   - NEXT_PUBLIC_SUPABASE_URL
-   - NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-   - RESEND_API_KEY (server-only; never prefix it with NEXT_PUBLIC_)
-   - APP_URL set to the deployed URL, for example https://veins-example.vercel.app
-3. Add DEMO_EMAIL too if you use the seed template; replace the {{DEMO_EMAIL}} placeholders in supabase/seed.sql before running it in Supabase SQL Editor.
-4. Deploy, then verify /api/health, /owner, and /neighbour.
+1. Create a Supabase project and add its URL, publishable key, and service-role key to local/Vercel environments.
+2. Run the migrations in order, including the production RLS hardening migration. Do not run the retired seed script in production.
+3. In Supabase Auth, enable Google and supply the Google OAuth client ID and client secret.
+4. In Google Cloud, add Supabase's OAuth callback URL shown in Supabase Auth provider settings to the Google client’s authorised redirect URIs.
+5. In Supabase Auth URL Configuration, set the Site URL to the current app URL and add both `http://localhost:3000/auth/callback` and `https://your-domain/auth/callback` to Redirect URLs.
+6. Run `supabase/tests/rls_cross_account.sql` with two unrelated test profiles. It must finish without an RLS failure exception; the transaction rolls back.
 
-NEXT_PUBLIC_ is intentional only for the Supabase browser URL and publishable key. The Resend key and APP_URL are read only by server code.
+## Deploying to Vercel
 
-See [DECISIONS.md](DECISIONS.md) for what the scaffold uses and what it leaves for later.
+Add every variable in the table to Production (and Preview if previews need auth/email), set `APP_URL` to the canonical HTTPS URL, deploy, then update Supabase Site URL and Google/Supabase redirect allow-lists to that URL. Verify sign-in, invite redemption, dog editing, a request, completion, and rating with two test accounts.
+
+Run `npm run build` before deployment.
+
+See [DECISIONS.md](DECISIONS.md) for security and product decisions.
