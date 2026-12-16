@@ -42,6 +42,10 @@
 
 - Vercel and Supabase are used off the shelf so there are no servers of our own to run for the class demo. The trade-off is depending on their free-tier limits, availability, and deployment conventions.
 
+## Location
+
+- Google Maps Places suggestions make Barcelona-area onboarding consistent and give the product coordinates for a later distance-based neighbour list. The API key is browser-visible by design, so it must be restricted by website referrer and API; manual area entry remains available if Maps is not configured.
+
 ## Notifications
 
 - Why email: a neighbour is not expected to watch the app continuously, so a new request has to reach her attention outside the app.

@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import LocationAutocomplete, { type LocationSelection } from "../components/LocationAutocomplete";
 import { supabase } from "../lib/supabase";
 
 type Screen = "home" | "new" | "neighbours" | "sent";
@@ -300,6 +301,7 @@ export default function Home() {
 function Onboarding({ profile, onComplete }: { profile: { display_name: string }; onComplete: () => void }) {
   const [name, setName] = useState(profile.display_name);
   const [village, setVillage] = useState("");
+  const [location, setLocation] = useState<LocationSelection | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -308,11 +310,17 @@ function Onboarding({ profile, onComplete }: { profile: { display_name: string }
     setSaving(true);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { setError("Your session has ended. Please sign in again."); setSaving(false); return; }
-    const { error: updateError } = await supabase.from("profiles").update({ display_name: name.trim(), village_or_area: village.trim() }).eq("id", user.id);
+    const { error: updateError } = await supabase.from("profiles").update({
+      display_name: name.trim(),
+      village_or_area: village.trim(),
+      latitude: location?.latitude ?? null,
+      longitude: location?.longitude ?? null,
+      google_place_id: location?.placeId || null,
+    }).eq("id", user.id);
     if (updateError) { setError(updateError.message); setSaving(false); return; }
     window.location.assign("/dogs?onboarding=1");
   }
-  return <main className="shell"><div className="content"><p className="eyebrow">Welcome to veins</p><h1>Tell neighbours who you are.</h1><p className="lede">Start with the basics, then add the dogs you may need help with.</p><form className="card form-card" onSubmit={save}><div className="field"><label htmlFor="name">Your name</label><input id="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} /></div><div className="field"><label htmlFor="village">Village or area</label><input id="village" value={village} onChange={(event) => setVillage(event.target.value)} maxLength={120} /></div>{error && <p className="error">{error}</p>}<button className="primary" disabled={saving}>{saving ? "Saving…" : "Continue to your dogs"}</button></form></div></main>;
+  return <main className="shell"><div className="content"><p className="eyebrow">Welcome to veins</p><h1>Tell neighbours who you are.</h1><p className="lede">Start with the basics, then add the dogs you may need help with.</p><form className="card form-card" onSubmit={save}><div className="field"><label htmlFor="name">Your name</label><input id="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} /></div><div className="field"><label htmlFor="village">Village or area</label><LocationAutocomplete value={village} onChange={(value) => { setVillage(value); setLocation(null); }} onPlaceSelected={(selection) => { setVillage(selection.label); setLocation(selection); }} /></div>{error && <p className="error">{error}</p>}<button className="primary" disabled={saving}>{saving ? "Saving…" : "Continue to your dogs"}</button></form></div></main>;
 }
 
 function HomeScreen({ name, dogs, requests, onAsk, onView }: { name: string; dogs: Dog[]; requests: RequestSummary[]; onAsk: () => void; onView: (id: string) => void }) {

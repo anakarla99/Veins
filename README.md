@@ -19,6 +19,7 @@ Veins helps people arrange dog care with neighbours they already know.
 | `RESEND_API_KEY` | Server-side email delivery | No |
 | `RESEND_FROM_EMAIL` | Optional verified sender address | No |
 | `APP_URL` | Links in transactional emails | No |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Browser-side Places suggestions for town/area onboarding | Yes — restrict it to this site and Maps APIs |
 
 Do not put a Supabase service-role key, Resend key, or OAuth client secret in a `NEXT_PUBLIC_` variable.
 
@@ -30,6 +31,12 @@ Do not put a Supabase service-role key, Resend key, or OAuth client secret in a 
 4. In Google Cloud, add Supabase's OAuth callback URL shown in Supabase Auth provider settings to the Google client’s authorised redirect URIs.
 5. In Supabase Auth URL Configuration, set the Site URL to the current app URL and add both `http://localhost:3000/auth/callback` and `https://your-domain/auth/callback` to Redirect URLs.
 6. Run `supabase/tests/rls_cross_account.sql` with two unrelated test profiles. It must finish without an RLS failure exception; the transaction rolls back.
+
+## Google Maps area suggestions
+
+1. In Google Cloud, enable **Maps JavaScript API** and **Places API (New)**, create a browser API key, and restrict it to `https://veins-orpin.vercel.app/*` and `http://localhost:3000/*`.
+2. Restrict that key to the APIs above and add it to `.env.local` and Vercel as `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`.
+3. The onboarding area field uses Places suggestions around Catalonia and stores the selected label and coordinates. Manual text still works when the key is not configured.
 
 ## Deploying to Vercel
 
