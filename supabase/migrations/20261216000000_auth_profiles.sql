@@ -56,8 +56,12 @@ alter table public.dogs
 
 alter table public.requests
   drop constraint requests_owner_id_fkey,
-  drop constraint requests_neighbour_id_fkey,
-  rename column owner_id to requester_id,
+  drop constraint requests_neighbour_id_fkey;
+
+alter table public.requests
+  rename column owner_id to requester_id;
+
+alter table public.requests
   rename column neighbour_id to sitter_id;
 
 alter table public.requests
@@ -68,7 +72,9 @@ alter table public.requests
 
 alter table public.request_dogs
   drop constraint request_dogs_request_id_owner_id_fkey,
-  drop constraint request_dogs_dog_id_owner_id_fkey,
+  drop constraint request_dogs_dog_id_owner_id_fkey;
+
+alter table public.request_dogs
   rename column owner_id to requester_id;
 
 -- The composite guard remains: a request can contain only its requester's dogs.
