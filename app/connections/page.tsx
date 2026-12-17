@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Contacts from "../../components/Contacts";
 import Avatar from "../../components/Avatar";
 import ConfirmAction from "../../components/ConfirmAction";
 import { distanceLabel } from "../../lib/distance";
@@ -14,6 +15,7 @@ export default function ConnectionsPage() {
   const [people, setPeople] = useState<Connection[] | null>(null);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [error, setError] = useState("");
+  const [showInvites, setShowInvites] = useState(false);
   const [creating, setCreating] = useState(false);
   const version = useRef(0);
 
@@ -57,6 +59,7 @@ export default function ConnectionsPage() {
       if (!user) throw new Error();
       const { error } = await supabase.from("connections").insert({ inviter_id: user.id });
       if (error) throw error;
+      setShowInvites(true);
       await refresh();
     } catch {
       setError("Couldn’t create an invite. Please try again.");
@@ -76,16 +79,17 @@ export default function ConnectionsPage() {
   return <main className="shell"><div className="content">
     <p className="eyebrow">Your network</p>
     <h1>Neighbours</h1>
-    <p className="lede">Invite someone you trust. Each link works once.</p>
+    <p className="lede">Invite someone to Veïns or save a private WhatsApp or Telegram contact.</p>
     <button className="primary" onClick={createInvite} disabled={creating}>{creating ? "Creating…" : "Create invite link"}</button>
     {error && <p className="error" role="alert">{error} <button className="back-button" onClick={refresh}>Retry</button></p>}
     {!people && !error && <p role="status">Loading neighbours…</p>}
     {invites.length > 0 && <section className="section neighbour-list">
-      <h2>Unused invites</h2>
-      {invites.map(invite => <InviteCard key={invite.id} invite={invite} revoke={() => remove(invite.id, "pending")} />)}
+      <button className="back-button" aria-expanded={showInvites} onClick={() => setShowInvites(!showInvites)}>{showInvites ? "Hide" : "Show"} unused invites ({invites.length})</button>
+      {showInvites && invites.map(invite => <InviteCard key={invite.id} invite={invite} revoke={() => remove(invite.id, "pending")} />)}
     </section>}
+    <Contacts />
     {people && <section className="section neighbour-list">
-      <h2>Connected · {people.length}</h2>
+      <h2>On Veïns · {people.length}</h2>
       {people.length === 0 ? <p className="empty">When someone accepts your invite, they’ll appear here.</p>
         : <p className="subtle">Straight-line estimates between areas. Both neighbours need to select an area from the <a href="/profile">profile</a> suggestions.</p>}
       {people.map(person => <article key={person.connectionId} className="card connection">
@@ -113,7 +117,8 @@ function InviteCard({ invite, revoke }: { invite: Invite; revoke: () => Promise<
     </label>
     <div className="button-row">
       <button className="secondary" onClick={copy}>Copy link</button>
-      <a className="primary" href={"https://wa.me/?text=" + encodeURIComponent("Join me on Veins for dog care: " + link)} target="_blank" rel="noreferrer">WhatsApp</a>
+      <a className="primary" href={"https://wa.me/?text=" + encodeURIComponent("Join me on Veins for pet care: " + link)} target="_blank" rel="noreferrer">WhatsApp</a>
+      <a className="secondary" href={"https://t.me/share/url?url=" + encodeURIComponent(link) + "&text=" + encodeURIComponent("Join me on Veïns for pet care. This invite works once.")} target="_blank" rel="noreferrer">Telegram</a>
     </div>
     {notice && <p role="status">{notice}</p>}
     <ConfirmAction label="Revoke link" explanation="Anyone with this link will no longer be able to use it." onConfirm={revoke} />

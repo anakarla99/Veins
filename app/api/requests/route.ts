@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   }
 
   if (!body.sitterId || !body.start || !body.end || !Array.isArray(body.dogIds) || body.dogIds.length === 0) {
-    return Response.json({ error: "A sitter, dates, and at least one dog are required." }, { status: 400 });
+    return Response.json({ error: "A sitter, dates, and at least one pet are required." }, { status: 400 });
   }
 
   const { dogIds } = body;
@@ -63,8 +63,8 @@ export async function POST(request: Request) {
       requestId,
       type: "request_created",
       recipient: neighbour?.email ?? null,
-      subject: ownerName + " needs help on " + emailDate(start.toISOString()) + " · " + dogCount + " " + (dogCount === 1 ? "dog" : "dogs"),
-      html: "<p><strong>" + escapeHtml(ownerName) + "</strong> asked you to care for " + dogCount + " " + (dogCount === 1 ? "dog" : "dogs") + ".</p><p>" + escapeHtml(dateLabel) + "</p><p>" + dogNames.map(escapeHtml).join(", ") + "</p><p><a href=\"" + appUrl("/neighbour") + "\">Open the neighbour view</a></p>",
+      subject: ownerName + " needs help on " + emailDate(start.toISOString()) + " · " + dogCount + " " + (dogCount === 1 ? "pet" : "pets"),
+      html: "<p><strong>" + escapeHtml(ownerName) + "</strong> asked you to care for " + dogCount + " " + (dogCount === 1 ? "pet" : "pets") + ".</p><p>" + escapeHtml(dateLabel) + "</p><p>" + dogNames.map(escapeHtml).join(", ") + "</p><p><a href=\"" + appUrl("/neighbour") + "\">Open the neighbour view</a></p>",
     };
   });
 

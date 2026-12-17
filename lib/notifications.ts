@@ -27,9 +27,11 @@ export async function notifyAfterSave(requestId: string, prepare: () => Promise<
   }
 }
 
-async function sendNotification(input: NotificationInput): Promise<"sent" | "failed"> {
+async function sendNotification(input: NotificationInput): Promise<"sent" | "failed" | "skipped"> {
   let status: "sent" | "failed" = "failed";
 
+  // Demo profiles have no inbox. Do not send or log a simulated delivery.
+  if (input.recipient?.endsWith("@veins.example.invalid")) return "skipped";
   try {
     if (!input.recipient) throw new Error("The recipient has no email address.");
     if (!resend) throw new Error("RESEND_API_KEY is missing.");

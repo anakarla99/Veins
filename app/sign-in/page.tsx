@@ -22,5 +22,5 @@ export default function SignInPage() {
     }
   }
 
-  return <main className="shell"><div className="content"><div className="sign-in-art" aria-hidden="true" /><h1>Neighbourly dog care, with real neighbours.</h1><p className="lede">Share care notes, arrange a sit and stay in touch with neighbours you trust.</p><button className="primary" onClick={() => void signInWithGoogle()} disabled={loading}>{loading ? "Opening Google…" : "Continue with Google"}</button>{error && <p className="error">{error}</p>}</div></main>;
+  return <main className="shell"><div className="content"><div className="sign-in-art" aria-hidden="true" /><h1>Pet care from neighbours you trust.</h1><p className="lede">Share care notes, arrange a sit and stay in touch with neighbours you trust.</p><button className="primary" onClick={() => void signInWithGoogle()} disabled={loading}>{loading ? "Opening Google…" : "Continue with Google"}</button>{error && <p className="error">{error}</p>}</div></main>;
 }

@@ -72,7 +72,7 @@ export default function ProfileForm({ profile, onboarding = false }: Props) {
         .update({ display_name: name.trim(), ...(avatar !== profile.avatar ? { avatar } : {}), ...place })
         .eq("id", profile.id).select("id").single();
       if (error) throw error;
-      window.location.replace(onboarding ? "/dogs?onboarding=1" : "/owner");
+      window.location.replace(onboarding ? "/pets?onboarding=1" : "/owner");
     } catch {
       setError("Your profile wasn’t saved. Check your connection and try again.");
       setBusy(null);
@@ -140,7 +140,7 @@ export default function ProfileForm({ profile, onboarding = false }: Props) {
               <p className="subtle">Your neighbours can see your name and area. Choose a neighbourhood from the suggestions for distance estimates, not a street address.</p>
             </div>
             <button type="submit" className="primary" disabled={!!busy}>
-              {busy === "save" ? "Saving…" : onboarding ? "Continue to your dogs" : "Save changes"}
+              {busy === "save" ? "Saving…" : onboarding ? "Continue to your pets" : "Save changes"}
             </button>
           </form>
         )}

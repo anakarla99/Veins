@@ -1,10 +1,11 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { petIcon } from "../../lib/pets";
 import Avatar from "../../components/Avatar";
 import { supabase } from "../../lib/supabase";
 
-type Dog = { id: string; name: string; care_details: string };
+type Dog = { species: string; id: string; name: string; care_details: string };
 type Checkin = { id: string; message: string; created_at: string };
 type Sit = {
   id: string;
@@ -41,7 +42,7 @@ async function fetchSits(): Promise<Sit[]> {
   if (messages.error) throw messages.error;
   const dogIds = [...new Set(links.data.map(link => link.dog_id))];
   const dogs = dogIds.length
-    ? await supabase.from("dogs").select("id,name,care_details").in("id", dogIds)
+    ? await supabase.from("dogs").select("id,name,species,care_details").in("id", dogIds)
     : { data: [], error: null };
   if (dogs.error) throw dogs.error;
 
@@ -175,10 +176,10 @@ function SitCard({ sit, refresh }: { sit: Sit; refresh: () => Promise<void> }) {
       {sit.status === "cancelled" ? <p className="subtle">The owner cancelled this request.</p> :
       <section className="care-list" aria-label="Care details">
         {sit.dogs.map(dog => <div className="care-item" key={dog.id}>
-          <strong>{dog.name}</strong><p>{dog.care_details || "No care details."}</p>
+          <strong>{petIcon(dog.species)} {dog.name} · {dog.species}</strong><p>{dog.care_details || "No care details."}</p>
         </div>)}
       </section>}
-      {sit.status === "pending" && !sit.dogs.length && <p role="status">Loading dog details…</p>}
+      {sit.status === "pending" && !sit.dogs.length && <p role="status">Loading pet details…</p>}
       {sit.status === "pending" && sit.dogs.length > 0 && <div className="button-row section">
         <button className="primary" disabled={!!busy} onClick={() => submit("accepted")}>Accept</button>
         <button className="secondary" disabled={!!busy} onClick={() => submit("declined")}>Decline</button>
@@ -197,7 +198,7 @@ function SitCard({ sit, refresh }: { sit: Sit; refresh: () => Promise<void> }) {
         <form className="checkin-form section" onSubmit={send}>
           <label htmlFor={"update-" + sit.id}>Update for {sit.requester}</label>
           <textarea id={"update-" + sit.id} rows={3} maxLength={240} value={message}
-            placeholder="How are the dogs doing?" disabled={!!busy}
+            placeholder="How are the pets doing?" disabled={!!busy}
             onChange={event => { setMessage(event.target.value); setError(""); setSent(false); }} />
           <span className="subtle">{message.length}/240</span>
           <button type="submit" className="primary" disabled={!!busy}>

@@ -1,6 +1,8 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState, useRef } from "react";
+import Contacts from "./Contacts";
+import { petIcon } from "../lib/pets";
 import Avatar from "./Avatar";
 import ConfirmAction from "./ConfirmAction";
 import { distanceLabel } from "../lib/distance";
@@ -8,7 +10,7 @@ import { neighboursByDistance, type Neighbour } from "../lib/neighbours";
 import { supabase } from "../lib/supabase";
 
 type Screen = "home" | "new" | "neighbours" | "sent";
-type Dog = { id: string; name: string; careDetails: string };
+type Dog = { species: string; id: string; name: string; careDetails: string };
 
 type Checkin = { id: string; message: string; created_at: string };
 type RequestSummary = {
@@ -118,7 +120,7 @@ export default function OwnerHome({ name }: { name: string }) {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Your session has ended. Please sign in again.");
       const [dogsResult, requestsResult] = await Promise.all([
-        supabase.from("dogs").select("id,name,care_details").eq("owner_id", user.id).order("name"),
+        supabase.from("dogs").select("id,name,species,care_details").eq("owner_id", user.id).order("name"),
         supabase.from("requests").select("id,sitter_id,start,end,status,completed_at").eq("requester_id", user.id).order("start", { ascending: false }),
       ]);
       if (dogsResult.error) throw dogsResult.error;
@@ -130,8 +132,8 @@ export default function OwnerHome({ name }: { name: string }) {
         : { data: [], error: null };
       if (neighbourProfilesResult.error) throw neighbourProfilesResult.error;
       const dogRows = (dogsResult.data ?? []).map((row) => {
-        const dog = row as { id: string; name: string; care_details?: string | null };
-        return { id: dog.id, name: dog.name, careDetails: dog.care_details ?? "" };
+        const dog = row as { species: string; id: string; name: string; care_details?: string | null };
+        return { species: dog.species, id: dog.id, name: dog.name, careDetails: dog.care_details ?? "" };
       });
       const neighbourRows = (neighbourProfilesResult.data ?? []).map((row) => ({ id: row.id, name: row.display_name }));
       const requestRows = (requestsResult.data ?? []) as Array<{ id: string; sitter_id: string; start: string; end: string; status: string; completed_at: string | null }>;
@@ -149,7 +151,7 @@ export default function OwnerHome({ name }: { name: string }) {
       const dogMap = new Map(dogRows.map((dog) => [dog.id, dog.name]));
       const requestDogMap = new Map<string, string[]>();
       for (const row of (requestDogsResult.data ?? []) as Array<{ request_id: string; dog_id: string }>) {
-        requestDogMap.set(row.request_id, [...(requestDogMap.get(row.request_id) ?? []), dogMap.get(row.dog_id) ?? "Dog"]);
+        requestDogMap.set(row.request_id, [...(requestDogMap.get(row.request_id) ?? []), dogMap.get(row.dog_id) ?? "Pet"]);
       }
       const checkinMap = new Map<string, Checkin[]>();
       const ratingMap = new Map((ratingsResult.data ?? []).map((rating) => [rating.request_id, rating.stars]));
@@ -191,11 +193,11 @@ export default function OwnerHome({ name }: { name: string }) {
     const nextErrors: Errors = {};
     if (!draft.date || draft.date <= localDateString()) nextErrors.date = "Choose a date in the future.";
     if (!draft.start || !draft.end || draft.end <= draft.start) nextErrors.time = "End time must be after start time.";
-    if (draft.dogIds.length === 0) nextErrors.dogs = "Select at least one dog.";
+    if (draft.dogIds.length === 0) nextErrors.dogs = "Select at least one pet.";
     const careErrors: Record<string, string> = {};
     for (const dogId of draft.dogIds) {
       if (!draft.careDetails[dogId]?.trim()) {
-        careErrors[dogId] = "Add care details for this selected dog before continuing.";
+        careErrors[dogId] = "Add care details for this selected pet before continuing.";
       }
     }
     if (Object.keys(careErrors).length > 0) nextErrors.care = careErrors;
@@ -302,17 +304,17 @@ export default function OwnerHome({ name }: { name: string }) {
     setScreen("home");
   }
 
-  if (loading) return <main className="shell"><div className="content"><p className="loading" role="status">{name ? `Loading ${name}’s dogs and requests…` : "Loading your dogs and requests…"}</p></div></main>;
+  if (loading) return <main className="shell"><div className="content"><p className="loading" role="status">{name ? `Loading ${name}’s pets and requests…` : "Loading your pets and requests…"}</p></div></main>;
 
   return (
     <main className="shell">
       <div className="content">
         {screen !== "home" && <button className="back-button" onClick={goHome}>← Back home</button>}
         {loadError && <div className="card form-card"><p className="error">{loadError}</p><button className="secondary" onClick={() => void loadData()}>Try again</button></div>}
-        {!loadError && screen === "home" && <HomeScreen name={name || "there"} dogs={dogs} requests={requests} onAsk={() => { setDraft({ ...emptyDraft, dogIds: dogs.map((dog) => dog.id), careDetails: Object.fromEntries(dogs.map((dog) => [dog.id, dog.careDetails])) }); setScreen("new"); }} onView={(id) => { setSelectedRequestId(id); setScreen("sent"); }} />}
+        {!loadError && screen === "home" && <HomeScreen name={name || "there"} dogs={dogs} requests={requests} onAsk={() => { setDraft({ ...emptyDraft, dogIds: dogs.filter(pet => !pet.name.endsWith(' · Demo')).map(pet => pet.id), careDetails: Object.fromEntries(dogs.map((dog) => [dog.id, dog.careDetails])) }); setScreen("new"); }} onView={(id) => { setSelectedRequestId(id); setScreen("sent"); }} />}
         {!loadError && screen === "new" && <NewRequestScreen dogs={dogs} draft={draft} errors={errors} minDate={minDate} saving={savingCareDetails} actionError={actionError} onChange={updateDraft} onSubmit={submitDraft} />}
-        {!loadError && screen === "neighbours" && <NeighbourScreen neighbours={neighbours} requests={requests} draft={draft} savingId={savingNeighbourId} actionError={actionError} onChoose={(neighbour) => void createRequest(neighbour)} onChangeDates={() => { setActionError(""); setScreen("new"); }} />}
-        {!loadError && screen === "sent" && selectedRequest && <><SentScreen key={selectedRequest.id} request={selectedRequest} onCancel={() => cancelRequest(selectedRequest.id)} onHome={goHome} onAskOther={() => { const start = new Date(selectedRequest.start); const end = new Date(selectedRequest.end); setDraft({ date: localDateValue(start), start: localTimeValue(start), end: localTimeValue(end), dogIds: selectedRequest.dogIds, careDetails: Object.fromEntries(dogs.map((dog) => [dog.id, dog.careDetails])) }); setScreen("new"); }} />{selectedRequest.status === "done" && <CompletedSitActions request={selectedRequest} onRate={rateRequest} onAskAgain={() => { setDraft({ ...emptyDraft, dogIds: dogs.map((dog) => dog.id), careDetails: Object.fromEntries(dogs.map((dog) => [dog.id, dog.careDetails])), preferredSitterId: selectedRequest.neighbourId }); setScreen("new"); }} />}</>}
+        {!loadError && screen === "neighbours" && <NeighbourScreen petNames={dogs.filter(pet => draft.dogIds.includes(pet.id)).map(pet => pet.name).join(", ")} neighbours={neighbours} requests={requests} draft={draft} savingId={savingNeighbourId} actionError={actionError} onChoose={(neighbour) => void createRequest(neighbour)} onChangeDates={() => { setActionError(""); setScreen("new"); }} />}
+        {!loadError && screen === "sent" && selectedRequest && <><SentScreen key={selectedRequest.id} request={selectedRequest} onCancel={() => cancelRequest(selectedRequest.id)} onHome={goHome} onAskOther={() => { const start = new Date(selectedRequest.start); const end = new Date(selectedRequest.end); setDraft({ date: localDateValue(start), start: localTimeValue(start), end: localTimeValue(end), dogIds: selectedRequest.dogIds, careDetails: Object.fromEntries(dogs.map((dog) => [dog.id, dog.careDetails])) }); setScreen("new"); }} />{selectedRequest.status === "done" && <CompletedSitActions request={selectedRequest} onRate={rateRequest} onAskAgain={() => { setDraft({ ...emptyDraft, dogIds: selectedRequest.dogIds, careDetails: Object.fromEntries(dogs.map((dog) => [dog.id, dog.careDetails])), preferredSitterId: selectedRequest.neighbourId }); setScreen("new"); }} />}</>}
       </div>
     </main>
   );
@@ -323,25 +325,27 @@ function HomeScreen({ name, dogs, requests, onAsk, onView }: { name: string; dog
     <div className="welcome">
       <p className="eyebrow">Your home</p>
       <h1>Hi, {name}!</h1>
-      <p>Need a hand with dog care?</p>
+      <p>Need a hand with pet care?</p>
       <button className="primary" onClick={onAsk} disabled={!dogs.length}>Ask a neighbour <span aria-hidden="true">→</span></button>
     </div>
-    <section className="section"><div className="section-heading"><h2>Your dogs</h2><a className="back-button" href="/dogs">Manage dogs →</a></div>{dogs.length === 0 ? <div className="empty"><strong>No dogs yet.</strong><p>Add your first dog before asking a neighbour for help.</p><a className="back-button" href="/dogs">Add a dog →</a></div> : <div className="grid dog-grid">{dogs.map((dog) => <article className="card dog-card" key={dog.id}><div className="dog-mark">{dog.name[0]}</div><h3>{dog.name}</h3><p className={dog.careDetails ? "subtle" : "field-error"}>{dog.careDetails ? "Care details saved" : "Care details incomplete"}</p></article>)}</div>}</section>
-    <section className="section"><div className="section-heading"><h2>Your requests</h2><span className="subtle">{requests.length} total</span></div>{requests.length === 0 ? <div className="empty">No requests yet. When you need help, start with “Ask a neighbour”.</div> : requests.map((request) => <article className="card request-card" key={request.id}><div className="request-meta"><div><p className="request-date">{formatDate(request.start)}</p><p className="request-line">{formatTime(request.start)}–{formatTime(request.end)} · {request.neighbourName}</p><p className="request-line">{request.dogNames.join(", ") || "Selected dogs"}</p></div><span className={statusClass(request.status)}>{statusText(request.status)}</span></div><button className="back-button" onClick={() => onView(request.id)}>View details →</button></article>)}</section>
+    <section className="section"><div className="section-heading"><h2>Your pets</h2><a className="back-button" href="/pets">Manage pets →</a></div>{dogs.length === 0 ? <div className="empty"><strong>No pets yet.</strong><p>Add your first pet before asking a neighbour for help.</p><a className="back-button" href="/pets">Add a pet →</a></div> : <div className="grid dog-grid">{dogs.map((dog) => <article className="card dog-card" key={dog.id}><div className="dog-mark"><span role="img" aria-label={dog.species}>{petIcon(dog.species)}</span></div><h3>{dog.name} <small className="subtle">{dog.species}</small></h3><p className={dog.careDetails ? "subtle" : "field-error"}>{dog.careDetails ? "Care details saved" : "Care details incomplete"}</p></article>)}</div>}</section>
+    <section className="section"><div className="section-heading"><h2>Your requests</h2><span className="subtle">{requests.length} total</span></div>{requests.length === 0 ? <div className="empty">No requests yet. When you need help, start with “Ask a neighbour”.</div> : requests.map((request) => <article className="card request-card" key={request.id}><div className="request-meta"><div><p className="request-date">{formatDate(request.start)}</p><p className="request-line">{formatTime(request.start)}–{formatTime(request.end)} · {request.neighbourName}</p><p className="request-line">{request.dogNames.join(", ") || "Selected pets"}</p></div><span className={statusClass(request.status)}>{statusText(request.status)}</span></div><button className="back-button" onClick={() => onView(request.id)}>View details →</button></article>)}</section>
   </>;
 }
 
 function NewRequestScreen({ dogs, draft, errors, minDate, saving, actionError, onChange, onSubmit }: { dogs: Dog[]; draft: Draft; errors: Errors; minDate: string; saving: boolean; actionError: string; onChange: (patch: Partial<Draft>) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void | Promise<void> }) {
   const selectedDogs = dogs.filter((dog) => draft.dogIds.includes(dog.id));
-  return <><p className="eyebrow">New request</p><h1>When do you need help?</h1><p className="lede">Pick a date, a time window, and the dogs your neighbour will care for.</p><form className="card form-card" onSubmit={onSubmit} noValidate><div className="field"><label htmlFor="date">Date</label><input id="date" type="date" min={minDate} value={draft.date} onChange={(event) => onChange({ date: event.target.value })} aria-invalid={Boolean(errors.date)} />{errors.date && <p className="field-error">{errors.date}</p>}</div><div className="time-grid"><div className="field"><label htmlFor="start">Start time</label><input id="start" type="time" value={draft.start} onChange={(event) => onChange({ start: event.target.value })} aria-invalid={Boolean(errors.time)} /></div><div className="field"><label htmlFor="end">End time</label><input id="end" type="time" value={draft.end} onChange={(event) => onChange({ end: event.target.value })} aria-invalid={Boolean(errors.time)} /></div></div>{errors.time && <p className="field-error">{errors.time}</p>}<fieldset className="field dog-picker"><legend>Dogs</legend>{dogs.map((dog) => <label className="dog-option" key={dog.id}><input type="checkbox" checked={draft.dogIds.includes(dog.id)} onChange={(event) => onChange({ dogIds: event.target.checked ? [...draft.dogIds, dog.id] : draft.dogIds.filter((id) => id !== dog.id), careDetails: { ...draft.careDetails, [dog.id]: draft.careDetails[dog.id] ?? dog.careDetails } })} /><span>{dog.name}</span></label>)}{errors.dogs && <p className="field-error">{errors.dogs}</p>}</fieldset>{selectedDogs.length > 0 && <section className="care-fields"><h2>Care details for selected dogs</h2><p className="subtle">Only the dogs in this request need care details.</p>{selectedDogs.map((dog) => <div className="field" key={dog.id}><label htmlFor={"care-" + dog.id}>{dog.name}</label><textarea id={"care-" + dog.id} value={draft.careDetails[dog.id] ?? ""} placeholder="Walks, meals, medication, or anything important." onChange={(event) => onChange({ careDetails: { ...draft.careDetails, [dog.id]: event.target.value } })} aria-invalid={Boolean(errors.care?.[dog.id])} />{errors.care?.[dog.id] && <p className="field-error">{errors.care[dog.id]}</p>}</div>)}</section>}{actionError && <p className="error">{actionError}</p>}<button className="primary" type="submit" disabled={saving}>{saving ? "Saving care details…" : "Choose a neighbour"}</button></form></>;
+  return <><p className="eyebrow">New request</p><h1>When do you need help?</h1><p className="lede">Pick a date, a time window, and the pets your neighbour will care for.</p><form className="card form-card" onSubmit={onSubmit} noValidate><div className="field"><label htmlFor="date">Date</label><input id="date" type="date" min={minDate} value={draft.date} onChange={(event) => onChange({ date: event.target.value })} aria-invalid={Boolean(errors.date)} />{errors.date && <p className="field-error">{errors.date}</p>}</div><div className="time-grid"><div className="field"><label htmlFor="start">Start time</label><input id="start" type="time" value={draft.start} onChange={(event) => onChange({ start: event.target.value })} aria-invalid={Boolean(errors.time)} /></div><div className="field"><label htmlFor="end">End time</label><input id="end" type="time" value={draft.end} onChange={(event) => onChange({ end: event.target.value })} aria-invalid={Boolean(errors.time)} /></div></div>{errors.time && <p className="field-error">{errors.time}</p>}<fieldset className="field dog-picker"><legend>Pets</legend>{dogs.map((dog) => <label className="dog-option" key={dog.id}><input type="checkbox" checked={draft.dogIds.includes(dog.id)} onChange={(event) => onChange({ dogIds: event.target.checked ? [...draft.dogIds, dog.id] : draft.dogIds.filter((id) => id !== dog.id), careDetails: { ...draft.careDetails, [dog.id]: draft.careDetails[dog.id] ?? dog.careDetails } })} /><span>{petIcon(dog.species)} {dog.name} · {dog.species}</span></label>)}{errors.dogs && <p className="field-error">{errors.dogs}</p>}</fieldset>{selectedDogs.length > 0 && <section className="care-fields"><h2>Care details for selected pets</h2><p className="subtle">Only the pets in this request need care details.</p>{selectedDogs.map((dog) => <div className="field" key={dog.id}><label htmlFor={"care-" + dog.id}>{dog.name}</label><textarea id={"care-" + dog.id} value={draft.careDetails[dog.id] ?? ""} placeholder="Routine, meals, medication, or anything important." onChange={(event) => onChange({ careDetails: { ...draft.careDetails, [dog.id]: event.target.value } })} aria-invalid={Boolean(errors.care?.[dog.id])} />{errors.care?.[dog.id] && <p className="field-error">{errors.care[dog.id]}</p>}</div>)}</section>}{actionError && <p className="error">{actionError}</p>}<button className="primary" type="submit" disabled={saving}>{saving ? "Saving care details…" : "Choose a neighbour"}</button></form></>;
 }
 
-function NeighbourScreen({ neighbours, requests, draft, savingId, actionError, onChoose, onChangeDates }: { neighbours: Neighbour[]; requests: RequestSummary[]; draft: Draft; savingId: string | null; actionError: string; onChoose: (neighbour: Neighbour) => void; onChangeDates: () => void }) {
+function NeighbourScreen({ petNames, neighbours, requests, draft, savingId, actionError, onChoose, onChangeDates }: { petNames: string; neighbours: Neighbour[]; requests: RequestSummary[]; draft: Draft; savingId: string | null; actionError: string; onChoose: (neighbour: Neighbour) => void; onChangeDates: () => void }) {
   const start = draft.date && draft.start ? new Date(draft.date + "T" + draft.start + ":00").toISOString() : "";
   const end = draft.date && draft.end ? new Date(draft.date + "T" + draft.end + ":00").toISOString() : "";
   const declinedNeighbourIds = new Set(requests.filter((request) => request.status === "declined" && Date.parse(request.start) === Date.parse(start) && Date.parse(request.end) === Date.parse(end)).map((request) => request.neighbourId));
   const availableNeighbours = neighbours.filter((neighbour) => !declinedNeighbourIds.has(neighbour.id));
-  return <><p className="eyebrow">Who can help?</p><h1>Choose a neighbour</h1><p className="lede">Nearest areas first. Distances are straight-line estimates, not walking routes.</p>{availableNeighbours.length === 0 ? <div className="empty"><strong>No neighbours are available for these dates.</strong>{neighbours.length ? <p>Everyone you asked has declined.</p> : <p>Invite a neighbour first. They’ll appear here once they accept.</p>}<a className="primary" href="/connections">Invite a neighbour</a>{" "}<button className="secondary" onClick={onChangeDates}>Change dates</button></div> : <div className="neighbour-list">{availableNeighbours.map((neighbour) => { return <button className="card neighbour-card" key={neighbour.id} onClick={() => onChoose(neighbour)} disabled={Boolean(savingId)}><Avatar name={neighbour.name} photo={neighbour.avatar} /><span className="neighbour-info"><strong>{neighbour.name}</strong><p>{[neighbour.area, distanceLabel(neighbour.km)].filter(Boolean).join(" · ")}</p></span><span className="neighbour-arrow">{savingId === neighbour.id ? "…" : "→"}</span></button>; })}</div>}{actionError && <p className="error">{actionError}</p>}{availableNeighbours.length > 0 && <p className="subtle section">Choosing a neighbour sends a pending request with the selected dogs.</p>}</>;
+  return <><p className="eyebrow">Who can help?</p><h1>Choose a neighbour</h1><p className="lede">On Veïns · Nearest areas first. Distances are straight-line estimates, not walking routes.</p>{availableNeighbours.length === 0 ? <div className="empty"><strong>No in-app neighbours are available for these dates.</strong>{neighbours.length ? <p>Everyone you asked has declined.</p> : <p>Invite a neighbour first. They’ll appear here once they accept.</p>}<a className="primary" href="/connections">Invite a neighbour</a>{" "}<button className="secondary" onClick={onChangeDates}>Change dates</button></div> : <div className="neighbour-list">{availableNeighbours.map((neighbour) => { return <button className="card neighbour-card" key={neighbour.id} onClick={() => onChoose(neighbour)} disabled={Boolean(savingId)}><Avatar name={neighbour.name} photo={neighbour.avatar} /><span className="neighbour-info"><strong>{neighbour.name}</strong><p>{[neighbour.area, distanceLabel(neighbour.km)].filter(Boolean).join(" · ")}</p></span><span className="neighbour-arrow">{savingId === neighbour.id ? "…" : "→"}</span></button>; })}</div>}{actionError && <p className="error">{actionError}</p>}{availableNeighbours.length > 0 && <p className="subtle section">Choosing a neighbour above sends a pending request on Veïns.{availableNeighbours.some(person => person.name.endsWith(" · Demo")) && " Demo profiles cannot reply."}</p>}
+    <Contacts request={"Could you look after " + petNames + " on " + formatDate(start) + " from " + formatTime(start) + " to " + formatTime(end) + "? Let me know if that works for you!"} />
+  </>;
 }
 
 function SentScreen({ request, onHome, onAskOther, onCancel }: { request: RequestSummary; onCancel: () => Promise<void>; onHome: () => void; onAskOther: () => void }) {
@@ -357,7 +361,7 @@ function SentScreen({ request, onHome, onAskOther, onCancel }: { request: Reques
         <div><h2>{request.neighbourName}</h2><p className="request-line">{formatDate(request.start)} · {formatTime(request.start)}–{formatTime(request.end)}</p></div>
         <span className={statusClass(request.status)}>{statusText(request.status)}</span>
       </div>
-      <dl className="detail-list"><div className="detail"><dt>Dogs</dt><dd>{request.dogNames.join(", ")}</dd></div></dl>
+      <dl className="detail-list"><div className="detail"><dt>Pets</dt><dd>{request.dogNames.join(", ")}</dd></div></dl>
       {pending && <ConfirmAction label="Cancel request" explanation={"Cancel this request to " + request.neighbourName + "? This can’t be undone."} onConfirm={onCancel} />}
       {!cancelled && request.status !== "declined" && <div className="checkins"><h2>Check-ins</h2>
         {request.checkins.length === 0 ? <p className="empty">No check-ins yet.</p> : request.checkins.map(checkin =>

@@ -5,8 +5,8 @@ import "./globals.css";
 export const viewport: Viewport = { viewportFit: "cover", themeColor: "#faf9f4" };
 
 export const metadata: Metadata = {
-  title: "Veins · Dog care",
-  description: "Ask a trusted neighbour to care for your dogs.",
+  title: "Veins · Pet care",
+  description: "Ask a trusted neighbour to care for your pets.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

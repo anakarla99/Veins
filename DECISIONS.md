@@ -74,3 +74,10 @@
 - Profile photos are optional. The browser crops and re-encodes a 160px JPEG; Postgres stores only the thumbnail (64 KiB maximum). Simple for this small network, but object storage would scale better.
 - Supabase Realtime updates the Sits badge and list while the app is open. A periodic check covers missed events and reconnects. Email still reaches people away from the app.
 - Owners cancel pending requests, not accepted sits. A conditional update and database policies protect against simultaneous replies. Cancellation preserves history without granting sitter access to care details.
+
+## Pets and messaging
+
+- Veïns supports multiple species. Existing entries keep their care notes and default to Dog. The original table names and ownership constraints stay intact; /dogs redirects to /pets.
+- A saved contact is a private address-book entry, not a member or permission to view care notes. WhatsApp and Telegram links open a draft. The owner chooses whether to send it; only in-app requests have a tracked status.
+- Ordinary social chats are not imported. A later opt-in bot or business inbox could pair a sitter to one active sit with a short-lived code, verify webhook origin, deduplicate messages and stop accepting updates at the end of the sit.
+- Demo neighbours have no login or inbox. Their sample sits are labelled through their names, and the notification service skips their reserved addresses without claiming delivery.

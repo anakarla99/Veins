@@ -129,7 +129,7 @@ a { color: var(--accent); text-decoration: none; }
 .tabs a[aria-current] { background: var(--accent-soft); color: var(--accent-dark); }
 .content { padding: 10px 20px 0; }
 .content > .back-button { margin-bottom: 14px; }
-.welcome { padding: 22px 18px; border-radius: 24px; background: #dcece0 url("./dog.svg") no-repeat right bottom / 35% auto; }
+.welcome { padding: 22px 18px; border-radius: 24px; background: #dcece0 url("./pets.svg") no-repeat right 10px top 14px / 31% auto; }
 .welcome h1 { font-size: 1.85rem; max-width: 67%; }
 .welcome p:not(.eyebrow) { width: 60%; color: #355749; font-size: .96rem; margin-bottom: 18px; }
 .welcome .primary { width: auto; font-size: .93rem; gap: 12px; }
@@ -164,7 +164,7 @@ button:disabled { opacity: .58; }
 .area-row { border-bottom: 1px solid var(--line); margin: 4px 0 10px; }
 .logout { margin-top: 20px; }
 .guest { padding-bottom: 32px; }
-.sign-in-art { height: clamp(180px, 33dvh, 295px); background: var(--accent-soft) url("./dog.svg") no-repeat center bottom / auto 91%; border-radius: 28px; margin-bottom: 28px; }
+.sign-in-art { height: clamp(180px, 33dvh, 295px); background: var(--accent-soft) url("./pets.svg") no-repeat center bottom / auto 91%; border-radius: 28px; margin-bottom: 28px; }
 @media (max-width: 370px) {
   .content, .app-header { padding-inline: 14px; }
   .welcome { padding: 16px; background-size: 30% auto; }
@@ -187,3 +187,9 @@ button:disabled { opacity: .58; }
 .status.cancelled { background: #e9ece9; color: #48534d; }
 .tabs a { position: relative; }
 .pending-count { position: absolute; top: 2px; left: calc(50% + 5px); min-width: 20px; padding: 2px 5px; background: var(--error); color: white; font-size: .73rem; border-radius: 12px; border: 1px solid white; }
+.dog-mark { font-size: 1.65rem; }
+.dog-card h3, .connection { overflow-wrap: anywhere; }
+.dog-card small { font-weight: 500; }
+.draft-text { background: var(--accent-soft); padding: 12px 14px; border-radius: 14px 14px 14px 2px; line-height: 1.45; }
+.contact-actions { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; align-items: flex-start; }
+.contact-actions .confirm-action { margin: 0; border: 0; padding: 0; }

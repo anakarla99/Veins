@@ -27,8 +27,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const date = emailDate(updated.start) + ", " + emailTime(updated.start) + "–" + emailTime(updated.end);
     return {
       requestId: id, type: accepted ? "request_accepted" : "request_declined", recipient: requester.data?.email ?? null,
-      subject: accepted ? `${sitterName} accepted your dog-care request` : `${sitterName} can't help with your dog-care request`,
-      html: accepted ? `<p><strong>${escapeHtml(sitterName)}</strong> accepted your request.</p><p>${escapeHtml(date)}</p><p>Dogs: ${(dogs.data ?? []).map((dog) => escapeHtml(dog.name)).join(", ")}</p><p><a href="${appUrl("/owner")}">Open your dogs</a></p>` : `<p><strong>${escapeHtml(sitterName)}</strong> can't help this time.</p><p>${escapeHtml(date)}</p><p><a href="${appUrl("/owner?screen=neighbours")}">Choose another neighbour</a></p>`,
+      subject: accepted ? `${sitterName} accepted your pet-care request` : `${sitterName} can't help with your pet-care request`,
+      html: accepted ? `<p><strong>${escapeHtml(sitterName)}</strong> accepted your request.</p><p>${escapeHtml(date)}</p><p>Pets: ${(dogs.data ?? []).map((dog) => escapeHtml(dog.name)).join(", ")}</p><p><a href="${appUrl("/owner")}">Open your pets</a></p>` : `<p><strong>${escapeHtml(sitterName)}</strong> can't help this time.</p><p>${escapeHtml(date)}</p><p><a href="${appUrl("/owner?screen=neighbours")}">Choose another neighbour</a></p>`,
     };
   });
   return Response.json({ status: body.status, notificationStatus });

@@ -14,7 +14,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   const careDetails = body.careDetails?.trim() ?? "";
   if (!id || !careDetails) {
-    return Response.json({ error: "Care details are required for the selected dog." }, { status: 400 });
+    return Response.json({ error: "Care details are required for the selected pet." }, { status: 400 });
   }
   if (careDetails.length > 1000) {
     return Response.json({ error: "Keep care details under 1,000 characters." }, { status: 400 });
@@ -28,6 +28,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .select("id,care_details")
     .maybeSingle();
   if (error) return Response.json({ error: error.message }, { status: 500 });
-  if (!data) return Response.json({ error: "Dog not found for this owner." }, { status: 404 });
+  if (!data) return Response.json({ error: "Pet not found for this owner." }, { status: 404 });
   return Response.json({ id: data.id, careDetails: data.care_details });
 }
