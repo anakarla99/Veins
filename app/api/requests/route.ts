@@ -1,4 +1,4 @@
-import { appUrl, emailDate, emailTime, escapeHtml, sendNotification } from "../../../lib/notifications";
+import { appUrl, emailDate, emailTime, escapeHtml, notifyAfterSave } from "../../../lib/notifications";
 import { requireUser } from "../../../lib/supabase-server";
 import { createSupabaseAdminClient } from "../../../lib/supabase-admin";
 
@@ -23,6 +23,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "A sitter, dates, and at least one dog are required." }, { status: 400 });
   }
 
+  const { dogIds } = body;
   const start = new Date(body.start);
   const end = new Date(body.end);
   if (Number.isNaN(start.valueOf()) || Number.isNaN(end.valueOf()) || end <= start) {
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
 
   const requestId = requestRow.id as string;
   const { error: dogsError } = await supabase.from("request_dogs").insert(
-    body.dogIds.map((dogId) => ({ request_id: requestId, dog_id: dogId, requester_id: user.id })),
+    dogIds.map((dogId) => ({ request_id: requestId, dog_id: dogId, requester_id: user.id })),
   );
   if (dogsError) {
     await supabase.from("request_dogs").delete().eq("request_id", requestId);
@@ -46,23 +47,25 @@ export async function POST(request: Request) {
     return Response.json({ error: dogsError.message }, { status: 500 });
   }
 
-  const admin = createSupabaseAdminClient();
-  const [ownerResult, neighbourResult, dogsResult] = await Promise.all([
-    admin.from("profiles").select("display_name").eq("id", user.id).single(),
-    admin.from("profiles").select("display_name,email").eq("id", body.sitterId).single(),
-    supabase.from("dogs").select("name").in("id", body.dogIds),
-  ]);
-  const ownerName = ownerResult.data?.display_name ?? "Your neighbour";
-  const neighbour = neighbourResult.data;
-  const dogNames = (dogsResult.data ?? []).map((dog) => dog.name);
-  const dogCount = body.dogIds.length;
-  const dateLabel = emailDate(start.toISOString()) + ", " + emailTime(start.toISOString()) + "–" + emailTime(end.toISOString());
-  const notificationStatus = await sendNotification({
-    requestId,
-    type: "request_created",
-    recipient: neighbour?.email ?? null,
-    subject: ownerName + " needs help on " + emailDate(start.toISOString()) + " · " + dogCount + " " + (dogCount === 1 ? "dog" : "dogs"),
-    html: "<p><strong>" + escapeHtml(ownerName) + "</strong> asked you to care for " + dogCount + " " + (dogCount === 1 ? "dog" : "dogs") + ".</p><p>" + escapeHtml(dateLabel) + "</p><p>" + dogNames.map(escapeHtml).join(", ") + "</p><p><a href=\"" + appUrl("/neighbour") + "\">Open the neighbour view</a></p>",
+  const notificationStatus = await notifyAfterSave(requestId, async () => {
+    const admin = createSupabaseAdminClient();
+    const [ownerResult, neighbourResult, dogsResult] = await Promise.all([
+      admin.from("profiles").select("display_name").eq("id", user.id).single(),
+      admin.from("profiles").select("display_name,email").eq("id", body.sitterId).single(),
+      supabase.from("dogs").select("name").in("id", dogIds),
+    ]);
+    const ownerName = ownerResult.data?.display_name ?? "Your neighbour";
+    const neighbour = neighbourResult.data;
+    const dogNames = (dogsResult.data ?? []).map((dog) => dog.name);
+    const dogCount = dogIds.length;
+    const dateLabel = emailDate(start.toISOString()) + ", " + emailTime(start.toISOString()) + "–" + emailTime(end.toISOString());
+    return {
+      requestId,
+      type: "request_created",
+      recipient: neighbour?.email ?? null,
+      subject: ownerName + " needs help on " + emailDate(start.toISOString()) + " · " + dogCount + " " + (dogCount === 1 ? "dog" : "dogs"),
+      html: "<p><strong>" + escapeHtml(ownerName) + "</strong> asked you to care for " + dogCount + " " + (dogCount === 1 ? "dog" : "dogs") + ".</p><p>" + escapeHtml(dateLabel) + "</p><p>" + dogNames.map(escapeHtml).join(", ") + "</p><p><a href=\"" + appUrl("/neighbour") + "\">Open the neighbour view</a></p>",
+    };
   });
 
   return Response.json({ requestId, notificationStatus }, { status: 201 });

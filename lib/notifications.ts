@@ -16,7 +16,18 @@ type NotificationInput = {
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 const from = process.env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev";
 
-export async function sendNotification(input: NotificationInput): Promise<"sent" | "failed"> {
+// The request is already committed. A contact lookup or log failure must
+// never turn that success into an HTTP 500 and prompt a duplicate request.
+export async function notifyAfterSave(requestId: string, prepare: () => Promise<NotificationInput>) {
+  try {
+    return await sendNotification(await prepare());
+  } catch (error) {
+    console.error("[notifications] could not finish notification for", requestId, error);
+    return "failed";
+  }
+}
+
+async function sendNotification(input: NotificationInput): Promise<"sent" | "failed"> {
   let status: "sent" | "failed" = "failed";
 
   try {

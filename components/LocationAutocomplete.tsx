@@ -10,43 +10,30 @@ export type LocationSelection = {
   placeId: string;
 };
 
-type AutocompletePlace = {
-  formatted_address?: string;
-  name?: string;
-  place_id?: string;
-  geometry?: {
-    location?: {
-      lat(): number;
-      lng(): number;
-    };
-  };
-};
-
-type AutocompleteInstance = {
-  addListener(eventName: string, handler: () => void): { remove(): void };
-  getPlace(): AutocompletePlace;
-};
-
-type GoogleMapsApi = {
-  maps: {
-    places: {
-      Autocomplete: new (
-        input: HTMLInputElement,
-        options: {
-          bounds: { north: number; south: number; east: number; west: number };
-          componentRestrictions: { country: string };
-          fields: string[];
-          strictBounds: boolean;
-          types: string[];
-        },
-      ) => AutocompleteInstance;
+type AreaWidget = HTMLElement & { value: string };
+type SelectionEvent = Event & {
+  placePrediction: {
+    text: { toString(): string };
+    toPlace(): {
+      id: string;
+      location?: { lat(): number; lng(): number };
+      fetchFields(options: { fields: string[] }): Promise<unknown>;
     };
   };
 };
 
 declare global {
   interface Window {
-    google?: GoogleMapsApi;
+    google?: { maps: {
+      importLibrary(name: "places"): Promise<{
+        PlaceAutocompleteElement: new (options: {
+          includedRegionCodes: string[];
+          includedPrimaryTypes: string[];
+          locationBias: { center: { lat: number; lng: number }; radius: number };
+          placeholder: string;
+        }) => AreaWidget;
+      }>;
+    } };
   }
 }
 
@@ -57,68 +44,91 @@ type Props = {
 };
 
 const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+const placeholder = "Search a town or neighbourhood";
 
-export default function LocationAutocomplete({ value, onChange, onPlaceSelected }: Props) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const selectionHandlerRef = useRef(onPlaceSelected);
-  const [mapsReady, setMapsReady] = useState(false);
-  const [mapsError, setMapsError] = useState("");
+export default function LocationAutocomplete(props: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const latest = useRef(props);
+  const [ready, setReady] = useState(false);
+  const [mode, setMode] = useState<"loading" | "search" | "manual" | "error">(apiKey ? "loading" : "manual");
 
+  useEffect(() => { latest.current = props; }, [props]);
+
+  const manual = mode === "manual" || mode === "error";
   useEffect(() => {
-    selectionHandlerRef.current = onPlaceSelected;
-  }, [onPlaceSelected]);
+    if (!ready || manual) return;
+    let active = true;
+    let revision = 0;
+    let widget: AreaWidget | undefined;
+    const fallback = () => { if (active) setMode("error"); };
 
-  useEffect(() => {
-    if (!mapsReady || !inputRef.current || !window.google?.maps?.places) return;
-
-    const autocomplete = new window.google.maps.places.Autocomplete(inputRef.current, {
-      bounds: { north: 42.1, south: 40.3, east: 3.5, west: 0.8 },
-      componentRestrictions: { country: "es" },
-      fields: ["formatted_address", "geometry", "name", "place_id"],
-      strictBounds: false,
-      types: ["(regions)"],
-    });
-    const listener = autocomplete.addListener("place_changed", () => {
-      const place = autocomplete.getPlace();
-      const location = place.geometry?.location;
-      if (!location) return;
-      selectionHandlerRef.current({
-        label: place.formatted_address ?? place.name ?? "",
-        latitude: location.lat(),
-        longitude: location.lng(),
-        placeId: place.place_id ?? "",
+    async function init() {
+      if (!window.google?.maps) return fallback();
+      const { PlaceAutocompleteElement } = await window.google.maps.importLibrary("places");
+      if (!active || !host.current) return;
+      const input = new PlaceAutocompleteElement({
+        includedRegionCodes: ["es"],
+        includedPrimaryTypes: ["(regions)"],
+        locationBias: { center: { lat: 41.3874, lng: 2.1686 }, radius: 40000 },
+        placeholder,
       });
-    });
+      widget = input;
+      input.id = "village";
+      input.setAttribute("aria-label", "Village or area");
+      input.setAttribute("maxlength", "120");
+      input.addEventListener("gmp-error", fallback);
+      input.addEventListener("input", () => {
+        revision++;
+        latest.current.onChange(input.value);
+      });
+      input.addEventListener("gmp-select", async (event) => {
+        const selection = ++revision;
+        const { placePrediction } = event as SelectionEvent;
+        const label = placePrediction.text.toString();
+        latest.current.onChange(label);
+        try {
+          const place = placePrediction.toPlace();
+          await place.fetchFields({ fields: ["location"] });
+          if (!active || selection !== revision || !place.location) return;
+          latest.current.onPlaceSelected({
+            label, placeId: place.id,
+            latitude: place.location.lat(), longitude: place.location.lng(),
+          });
+        } catch {
+          if (selection === revision) fallback();
+        }
+      });
+      host.current.append(input);
+      setMode("search");
+    }
 
-    return () => listener.remove();
-  }, [mapsReady]);
+    void init().catch(fallback);
+    return () => { active = false; widget?.remove(); };
+  }, [ready, manual]);
 
   return (
     <>
-      <input
-        ref={inputRef}
-        id="village"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        maxLength={120}
-        autoComplete="off"
-        placeholder="Search a town or neighbourhood"
-      />
-      {apiKey ? (
-        <>
-          <Script
-            id="google-maps-places"
-            src={`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places&loading=async&language=ca&region=ES`}
-            strategy="afterInteractive"
-            onReady={() => setMapsReady(true)}
-            onError={() => setMapsError("Location suggestions are unavailable; you can type the area manually.")}
-          />
-          {mapsError && <p className="subtle">{mapsError}</p>}
-          {!mapsReady && !mapsError && <p className="subtle">Loading location suggestions…</p>}
-        </>
-      ) : (
-        <p className="subtle">Add a Google Maps key to enable place suggestions.</p>
+      {!manual && (
+        <Script
+          id="google-maps-places"
+          src={`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey!)}&libraries=places&language=ca&region=ES`}
+          strategy="afterInteractive"
+          onReady={() => setReady(true)}
+          onError={() => setMode("error")}
+        />
       )}
+      <div ref={host} />
+      {mode === "search" ? (
+        <button type="button" className="back-button" onClick={() => setMode("manual")}>
+          Type area manually
+        </button>
+      ) : (
+        <input id="village" value={props.value} maxLength={120} autoComplete="off"
+          placeholder={placeholder}
+          onChange={(event) => { setMode("manual"); props.onChange(event.target.value); }}
+        />
+      )}
+      {mode === "error" && <p className="subtle" role="status">Suggestions are unavailable. Type your area to continue.</p>}
     </>
   );
 }
