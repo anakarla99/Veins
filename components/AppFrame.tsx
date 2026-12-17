@@ -14,7 +14,7 @@ const tabs = [
 
 export default function AppFrame({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const signedOut = path === "/sign-in";
+  const signedOut = path === "/sign-in" || path === "/guest";
   useEffect(() => {
     if (signedOut) return;
     const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {

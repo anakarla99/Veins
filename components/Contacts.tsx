@@ -3,11 +3,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { type Channel, type Contact, messageLink, normalizeHandle } from "../lib/contacts";
 import { supabase } from "../lib/supabase";
+import { GuestForm, type CreateGuest } from "./WhatsAppSit";
 import ConfirmAction from "./ConfirmAction";
 
 const empty: Contact = { id: "", name: "", channel: "WhatsApp", handle: "" };
 
-export default function Contacts({ request }: { request?: string }) {
+export default function Contacts({ request, createGuest, disabled = false }: { request?: string; createGuest?: CreateGuest; disabled?: boolean }) {
   const [contacts, setContacts] = useState<Contact[] | null>(null);
   const [draft, setDraft] = useState<Contact | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,7 +61,8 @@ export default function Contacts({ request }: { request?: string }) {
   }
 
   return <section className="section neighbour-list">
-    <h2>{request ? "Ask by message" : "Private contacts"}</h2>
+    {createGuest && <GuestForm contacts={contacts ?? []} create={createGuest} disabled={disabled} />}
+    <h2>{request ? "Message only" : "Private contacts"}</h2>
     <p className="subtle">{request
       ? "Opens a draft with the pets and times. You send it. Replies stay in chat and won’t create a Veïns booking."
       : "Save someone who doesn’t use Veïns. Only you can see these details. Adding a contact sends nothing."}</p>

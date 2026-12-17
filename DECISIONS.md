@@ -78,6 +78,12 @@
 ## Pets and messaging
 
 - Veïns supports multiple species. Existing entries keep their care notes and default to Dog. The original table names and ownership constraints stay intact; /dogs redirects to /pets.
-- A saved contact is a private address-book entry, not a member or permission to view care notes. WhatsApp and Telegram links open a draft. The owner chooses whether to send it; only in-app requests have a tracked status.
+- A saved contact is a private address-book entry, not a member or permission to view care notes. WhatsApp and Telegram links open a draft. The owner chooses whether to send it; plain message drafts have no tracked status.
 - Ordinary social chats are not imported. A later opt-in bot or business inbox could pair a sitter to one active sit with a short-lived code, verify webhook origin, deduplicate messages and stop accepting updates at the end of the sit.
 - Demo neighbours have no login or inbox. Their sample sits are labelled through their names, and the notification service skips their reserved addresses without claiming delivery.
+
+## WhatsApp guest links
+
+An owner can save a tracked sit without requiring the sitter to register. WhatsApp opens a draft; it does not report delivery. The sitter opens a private link to respond and send updates, not a bot that reads personal chats.
+
+Guest requests reuse the existing pets, history and check-ins. A random bearer token lives outside the Realtime publication. The URL fragment keeps it out of HTTP page requests. Anyone with the link can act as the guest, so only pet names, species, times and status are exposed. The owner can revoke access. The database enforces expiry, pending-only replies and check-ins during the accepted time window. No service key is sent to guests.

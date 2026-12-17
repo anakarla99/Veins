@@ -5,6 +5,13 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
 export async function proxy(request: NextRequest) {
+  // Public shell only. The guest capability is verified by the database.
+  if (request.nextUrl.pathname === "/guest") {
+    const guest = NextResponse.next();
+    guest.headers.set("X-Robots-Tag", "noindex, nofollow");
+    guest.headers.set("Referrer-Policy", "no-referrer");
+    return guest;
+  }
   let response = NextResponse.next({ request });
   const supabase = createServerClient(supabaseUrl, supabaseKey, {
     cookies: {

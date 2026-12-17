@@ -193,3 +193,9 @@ button:disabled { opacity: .58; }
 .draft-text { background: var(--accent-soft); padding: 12px 14px; border-radius: 14px 14px 14px 2px; line-height: 1.45; }
 .contact-actions { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; align-items: flex-start; }
 .contact-actions .confirm-action { margin: 0; border: 0; padding: 0; }
+.guest-form { scroll-margin-top: 16px; border: 1px solid #86b89d; }
+.guest-form h2 { margin: 0 0 8px; }
+.guest-form p:last-child, .guest-share p:last-child { margin-bottom: 0; }
+.guest-share .primary { margin-bottom: 8px; }
+.guest-share, .guest .connection { overflow-wrap: anywhere; }
+.guest .checkin-form { margin-top: 20px; }
