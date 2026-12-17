@@ -31,7 +31,9 @@ export async function proxy(request: NextRequest) {
   if (!user && !isAuthRoute) {
     const url = request.nextUrl.clone();
     url.pathname = "/sign-in";
-    url.searchParams.set("next", pathname);
+    url.search = "";
+    url.searchParams.set("next", pathname === "/owner" && request.nextUrl.searchParams.get("screen") === "neighbours"
+      ? "/owner?screen=neighbours" : pathname);
     return NextResponse.redirect(url);
   }
   if (user && pathname === "/sign-in") {

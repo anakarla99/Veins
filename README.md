@@ -7,7 +7,7 @@ Veins helps people arrange dog care with neighbours they already know.
 1. Install Node.js 22 or newer, then run `npm install` and `npm run dev`.
 2. Copy the environment variable names below into `.env.local`; `.env*` is ignored by Git.
 3. Apply the migrations in `supabase/migrations` in timestamp order to a disposable Supabase project.
-4. Enable Google sign-in, configure the callback URL, and open `http://localhost:3000`.
+4. Enable Google and Email/Password in Supabase Auth, configure the callback URL, and open `http://localhost:3000`.
 
 ## Environment variables
 
@@ -45,3 +45,9 @@ Add every variable in the table to Production (and Preview if previews need auth
 Run `npm run build` before deployment.
 
 See [DECISIONS.md](DECISIONS.md) for security and product decisions.
+
+### Email sign-in
+
+Enable new signups and email confirmation in Supabase. Allow the local and production origins with the path `/auth/callback` for Google, signup and password recovery. Open emailed links in the browser that started the flow (PKCE). Supabase handles passwords; no new application keys or database migrations are needed.
+
+For public signups and password resets, configure a verified SMTP sender under Supabase Authentication → Emails → SMTP Settings. The built-in sender is for project team members. The app’s Resend notification key does not configure Supabase Auth mail.

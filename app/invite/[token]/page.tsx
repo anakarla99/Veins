@@ -17,5 +17,5 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
     void redeem();
   }, [token]);
 
-  return <main className="shell"><div className="content"><p className="eyebrow">Veins invitation</p><h1>{message}</h1><p className="lede">You must sign in with Google before an invitation can be accepted.</p></div></main>;
+  return <main className="shell"><div className="content"><p className="eyebrow">Veins invitation</p><h1>{message}</h1></div></main>;
 }

@@ -93,3 +93,7 @@ Guest requests reuse the existing pets, history and check-ins. A random bearer t
 - Nearby is off by default for each profile. You can browse after choosing an area without listing yourself. The signed-in discovery function compares rounded area centres within 15 km, returns a first name and a distance band, and never returns phones, email, coordinates, photos or raw location labels.
 - A connection request shares the sender’s first name and distance range inside Veïns. It is not a sit request. Acceptance permits in-app care requests, not access to private contacts. Declining prevents another introduction from the same person.
 - WhatsApp opens a draft for one number the owner saved explicitly. No broadcast or discovery-to-phone lookup. A database trigger rejects guest requests without an owner-matched WhatsApp contact; changing a number detaches old links rather than redirecting them. A recipient can still forward a bearer link, so owners can revoke it.
+
+## Account access
+
+Google and email/password use the same Supabase Auth session, profile trigger and ownership rules. Passwords never go into profile tables. Email confirmation and password recovery use the existing callback, with an allowlist for returning to invitations and other local screens. Authentication email delivery is separate from sit notifications.
