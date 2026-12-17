@@ -172,3 +172,18 @@ button:disabled { opacity: .58; }
   .time-grid { grid-template-columns: 1fr; }
   .invite { font-size: .8rem; }
 }
+
+/* Neighbours and incoming requests */
+.person { display: flex; align-items: center; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.person :is(h2,h3) { margin: 0; }
+.person .avatar, .neighbour-card .avatar { width: 44px; height: 44px; font-size: 1rem; }
+.neighbour-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.connection { padding: 16px; min-width: 0; }
+.connection .button-row { margin-top: 12px; }
+.connection .field, .field input[type=file] { min-width: 0; max-width: 100%; }
+.confirm-action { margin-top: 10px; padding-top: 4px; border-top: 1px solid var(--line); }
+.confirm-action p { margin-block: 10px; }
+.danger { color: var(--error); }
+.status.cancelled { background: #e9ece9; color: #48534d; }
+.tabs a { position: relative; }
+.pending-count { position: absolute; top: 2px; left: calc(50% + 5px); min-width: 20px; padding: 2px 5px; background: var(--error); color: white; font-size: .73rem; border-radius: 12px; border: 1px solid white; }

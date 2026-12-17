@@ -1,11 +1,15 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState, useRef } from "react";
+import Avatar from "./Avatar";
+import ConfirmAction from "./ConfirmAction";
+import { distanceLabel } from "../lib/distance";
+import { neighboursByDistance, type Neighbour } from "../lib/neighbours";
 import { supabase } from "../lib/supabase";
 
 type Screen = "home" | "new" | "neighbours" | "sent";
 type Dog = { id: string; name: string; careDetails: string };
-type Neighbour = { id: string; name: string };
+
 type Checkin = { id: string; message: string; created_at: string };
 type RequestSummary = {
   id: string;
@@ -55,6 +59,7 @@ function formatTime(value: string) {
 }
 
 function statusText(status: string) {
+  if (status === "cancelled") return "Cancelled";
   if (status === "pending") return "Sent · waiting for reply";
   if (status === "accepted") return "Confirmed";
   if (status === "declined") return "Declined";
@@ -79,6 +84,7 @@ export default function OwnerHome({ name }: { name: string }) {
   const [loading, setLoading] = useState(true);
   const [savingNeighbourId, setSavingNeighbourId] = useState<string | null>(null);
   const [savingCareDetails, setSavingCareDetails] = useState(false);
+  const version = useRef(0);
   const [minDate, setMinDate] = useState("");
 
   const selectedRequest = useMemo(
@@ -93,7 +99,8 @@ export default function OwnerHome({ name }: { name: string }) {
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("screen") === "neighbours") {
-      setScreen("neighbours");
+      // A link from a decline email has no dates or dog selection yet.
+      setScreen("new");
     }
   }, []);
 
@@ -104,22 +111,20 @@ export default function OwnerHome({ name }: { name: string }) {
   }, [screen]);
 
   async function loadData(showLoading = true) {
+    const current = ++version.current;
     if (showLoading) setLoading(true);
     setLoadError("");
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Your session has ended. Please sign in again.");
-      const [dogsResult, neighboursResult, requestsResult] = await Promise.all([
+      const [dogsResult, requestsResult] = await Promise.all([
         supabase.from("dogs").select("id,name,care_details").eq("owner_id", user.id).order("name"),
-        supabase.from("connections").select("inviter_id,invitee_id").eq("status", "accepted").or("inviter_id.eq." + user.id + ",invitee_id.eq." + user.id),
         supabase.from("requests").select("id,sitter_id,start,end,status,completed_at").eq("requester_id", user.id).order("start", { ascending: false }),
       ]);
       if (dogsResult.error) throw dogsResult.error;
-      if (neighboursResult.error) throw neighboursResult.error;
       if (requestsResult.error) throw requestsResult.error;
 
-      const connectionRows = (neighboursResult.data ?? []) as Array<{ inviter_id: string; invitee_id: string }>;
-      const neighbourIds = connectionRows.map((connection) => connection.inviter_id === user.id ? connection.invitee_id : connection.inviter_id);
+      const neighbourIds = [...new Set(requestsResult.data.map(row => row.sitter_id))];
       const neighbourProfilesResult = neighbourIds.length
         ? await supabase.from("visible_profiles").select("id,display_name").in("id", neighbourIds).order("display_name")
         : { data: [], error: null };
@@ -128,7 +133,7 @@ export default function OwnerHome({ name }: { name: string }) {
         const dog = row as { id: string; name: string; care_details?: string | null };
         return { id: dog.id, name: dog.name, careDetails: dog.care_details ?? "" };
       });
-      const neighbourRows = (neighbourProfilesResult.data ?? []).map((row) => ({ id: row.id, name: row.display_name })) as Neighbour[];
+      const neighbourRows = (neighbourProfilesResult.data ?? []).map((row) => ({ id: row.id, name: row.display_name }));
       const requestRows = (requestsResult.data ?? []) as Array<{ id: string; sitter_id: string; start: string; end: string; status: string; completed_at: string | null }>;
       const requestIds = requestRows.map((request) => request.id);
       const [requestDogsResult, checkinsResult, ratingsResult] = await Promise.all([
@@ -151,8 +156,8 @@ export default function OwnerHome({ name }: { name: string }) {
       for (const row of (checkinsResult.data ?? []) as Array<Checkin & { request_id: string }>) {
         checkinMap.set(row.request_id, [...(checkinMap.get(row.request_id) ?? []), row]);
       }
+      if (current !== version.current) return;
       setDogs(dogRows);
-      setNeighbours(neighbourRows);
       setRequests(requestRows.map((request) => ({
         id: request.id,
         neighbourId: request.sitter_id,
@@ -169,6 +174,7 @@ export default function OwnerHome({ name }: { name: string }) {
         rating: ratingMap.get(request.id) ?? null,
       })));
     } catch (error) {
+      if (current !== version.current) return;
       setLoadError(error instanceof Error ? error.message : "Could not load data from Supabase.");
     } finally {
       if (showLoading) setLoading(false);
@@ -218,8 +224,17 @@ export default function OwnerHome({ name }: { name: string }) {
       setDogs((current) => current.map((dog) => draft.dogIds.includes(dog.id)
         ? { ...dog, careDetails: draft.careDetails[dog.id].trim() }
         : dog));
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Please sign in again.");
+      const { data: links, error } = await supabase.from("connections")
+        .select("inviter_id,invitee_id").eq("status", "accepted")
+        .or("inviter_id.eq." + user.id + ",invitee_id.eq." + user.id);
+      if (error) throw new Error("Couldn’t load your neighbours. Please try again.");
+      const people = await neighboursByDistance(user.id, links.map(row =>
+        row.inviter_id === user.id ? row.invitee_id : row.inviter_id));
+      setNeighbours(people);
       if (draft.preferredSitterId) {
-        const neighbour = neighbours.find((candidate) => candidate.id === draft.preferredSitterId);
+        const neighbour = people.find((candidate) => candidate.id === draft.preferredSitterId);
         if (neighbour) { await createRequest(neighbour); return; }
       }
       setScreen("neighbours");
@@ -272,6 +287,16 @@ export default function OwnerHome({ name }: { name: string }) {
 
   useEffect(() => { window.scrollTo(0, 0); }, [screen]);
 
+  async function cancelRequest(id: string) {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error("Please sign in again.");
+    const { data, error } = await supabase.from("requests").update({ status: "cancelled" })
+      .eq("id", id).eq("requester_id", user.id).eq("status", "pending").select("id").maybeSingle();
+    if (error) throw new Error("Couldn’t cancel your request. Please try again.");
+    await loadData(false);
+    if (!data) throw new Error("This request is no longer pending.");
+  }
+
   function goHome() {
     setActionError("");
     setScreen("home");
@@ -287,7 +312,7 @@ export default function OwnerHome({ name }: { name: string }) {
         {!loadError && screen === "home" && <HomeScreen name={name || "there"} dogs={dogs} requests={requests} onAsk={() => { setDraft({ ...emptyDraft, dogIds: dogs.map((dog) => dog.id), careDetails: Object.fromEntries(dogs.map((dog) => [dog.id, dog.careDetails])) }); setScreen("new"); }} onView={(id) => { setSelectedRequestId(id); setScreen("sent"); }} />}
         {!loadError && screen === "new" && <NewRequestScreen dogs={dogs} draft={draft} errors={errors} minDate={minDate} saving={savingCareDetails} actionError={actionError} onChange={updateDraft} onSubmit={submitDraft} />}
         {!loadError && screen === "neighbours" && <NeighbourScreen neighbours={neighbours} requests={requests} draft={draft} savingId={savingNeighbourId} actionError={actionError} onChoose={(neighbour) => void createRequest(neighbour)} onChangeDates={() => { setActionError(""); setScreen("new"); }} />}
-        {!loadError && screen === "sent" && selectedRequest && <><SentScreen request={selectedRequest} onHome={goHome} onAskOther={() => { const start = new Date(selectedRequest.start); const end = new Date(selectedRequest.end); setDraft({ date: localDateValue(start), start: localTimeValue(start), end: localTimeValue(end), dogIds: selectedRequest.dogIds, careDetails: Object.fromEntries(dogs.map((dog) => [dog.id, dog.careDetails])) }); setScreen("new"); }} />{selectedRequest.status === "done" && <CompletedSitActions request={selectedRequest} onRate={rateRequest} onAskAgain={() => { setDraft({ ...emptyDraft, dogIds: dogs.map((dog) => dog.id), careDetails: Object.fromEntries(dogs.map((dog) => [dog.id, dog.careDetails])), preferredSitterId: selectedRequest.neighbourId }); setScreen("new"); }} />}</>}
+        {!loadError && screen === "sent" && selectedRequest && <><SentScreen key={selectedRequest.id} request={selectedRequest} onCancel={() => cancelRequest(selectedRequest.id)} onHome={goHome} onAskOther={() => { const start = new Date(selectedRequest.start); const end = new Date(selectedRequest.end); setDraft({ date: localDateValue(start), start: localTimeValue(start), end: localTimeValue(end), dogIds: selectedRequest.dogIds, careDetails: Object.fromEntries(dogs.map((dog) => [dog.id, dog.careDetails])) }); setScreen("new"); }} />{selectedRequest.status === "done" && <CompletedSitActions request={selectedRequest} onRate={rateRequest} onAskAgain={() => { setDraft({ ...emptyDraft, dogIds: dogs.map((dog) => dog.id), careDetails: Object.fromEntries(dogs.map((dog) => [dog.id, dog.careDetails])), preferredSitterId: selectedRequest.neighbourId }); setScreen("new"); }} />}</>}
       </div>
     </main>
   );
@@ -316,11 +341,34 @@ function NeighbourScreen({ neighbours, requests, draft, savingId, actionError, o
   const end = draft.date && draft.end ? new Date(draft.date + "T" + draft.end + ":00").toISOString() : "";
   const declinedNeighbourIds = new Set(requests.filter((request) => request.status === "declined" && Date.parse(request.start) === Date.parse(start) && Date.parse(request.end) === Date.parse(end)).map((request) => request.neighbourId));
   const availableNeighbours = neighbours.filter((neighbour) => !declinedNeighbourIds.has(neighbour.id));
-  return <><p className="eyebrow">Who can help?</p><h1>Choose a neighbour</h1><p className="lede">Choose someone you’re connected with.</p>{availableNeighbours.length === 0 ? <div className="empty"><strong>No neighbours are available for these dates.</strong>{neighbours.length ? <p>Everyone you asked has declined.</p> : <p>Invite a neighbour first. They’ll appear here once they accept.</p>}<a className="primary" href="/connections">Invite a neighbour</a>{" "}<button className="secondary" onClick={onChangeDates}>Change dates</button></div> : <div className="neighbour-list">{availableNeighbours.map((neighbour) => { return <button className="card neighbour-card" key={neighbour.id} onClick={() => onChoose(neighbour)} disabled={Boolean(savingId)}><span className="neighbour-info"><strong>{neighbour.name}</strong><p>Connected neighbour</p></span><span className="neighbour-arrow">{savingId === neighbour.id ? "…" : "→"}</span></button>; })}</div>}{actionError && <p className="error">{actionError}</p>}{availableNeighbours.length > 0 && <p className="subtle section">Choosing a neighbour sends a pending request with the selected dogs.</p>}</>;
+  return <><p className="eyebrow">Who can help?</p><h1>Choose a neighbour</h1><p className="lede">Nearest areas first. Distances are straight-line estimates, not walking routes.</p>{availableNeighbours.length === 0 ? <div className="empty"><strong>No neighbours are available for these dates.</strong>{neighbours.length ? <p>Everyone you asked has declined.</p> : <p>Invite a neighbour first. They’ll appear here once they accept.</p>}<a className="primary" href="/connections">Invite a neighbour</a>{" "}<button className="secondary" onClick={onChangeDates}>Change dates</button></div> : <div className="neighbour-list">{availableNeighbours.map((neighbour) => { return <button className="card neighbour-card" key={neighbour.id} onClick={() => onChoose(neighbour)} disabled={Boolean(savingId)}><Avatar name={neighbour.name} photo={neighbour.avatar} /><span className="neighbour-info"><strong>{neighbour.name}</strong><p>{[neighbour.area, distanceLabel(neighbour.km)].filter(Boolean).join(" · ")}</p></span><span className="neighbour-arrow">{savingId === neighbour.id ? "…" : "→"}</span></button>; })}</div>}{actionError && <p className="error">{actionError}</p>}{availableNeighbours.length > 0 && <p className="subtle section">Choosing a neighbour sends a pending request with the selected dogs.</p>}</>;
 }
 
-function SentScreen({ request, onHome, onAskOther }: { request: RequestSummary; onHome: () => void; onAskOther: () => void }) {
-  return <><p className="eyebrow">Confirmed / sent</p><h1>{request.status === "declined" ? "Request declined." : "Request sent."}</h1><p className="lede">{request.neighbourName} has your request. You can come back here to see any check-ins.</p><article className="card sent-card"><div className="request-meta"><div><h2>{request.neighbourName}</h2><p className="request-line">{formatDate(request.start)} · {formatTime(request.start)}–{formatTime(request.end)}</p></div><span className={statusClass(request.status)}>{statusText(request.status)}</span></div><dl className="detail-list"><div className="detail"><dt>Dogs</dt><dd>{request.dogNames.join(", ")}</dd></div><div className="detail"><dt>Neighbour</dt><dd>{request.neighbourName}</dd></div></dl><div className="checkins"><h2>Check-ins</h2>{request.checkins.length === 0 ? <p className="empty">No check-ins yet.</p> : request.checkins.map((checkin) => <div className="checkin" key={checkin.id}><p>{checkin.message}</p><time dateTime={checkin.created_at}>{formatDate(checkin.created_at)}</time></div>)}</div></article><div className="button-row section"><button className="secondary" onClick={onHome}>Back to home</button>{request.status === "declined" && <button className="primary" onClick={onAskOther}>Ask another neighbour</button>}</div></>;
+function SentScreen({ request, onHome, onAskOther, onCancel }: { request: RequestSummary; onCancel: () => Promise<void>; onHome: () => void; onAskOther: () => void }) {
+  const pending = request.status === "pending";
+  const cancelled = request.status === "cancelled";
+  return <>
+    <p className="eyebrow">Your request</p>
+    <h1 aria-live="polite">{pending ? "Request sent." : cancelled ? "Request cancelled." : request.status === "declined" ? "Request declined." : statusText(request.status)}</h1>
+    {pending && <p className="lede">Waiting for {request.neighbourName} to reply.</p>}
+    {cancelled && <p className="lede">{request.neighbourName} can no longer accept this request.</p>}
+    <article className="card sent-card">
+      <div className="request-meta">
+        <div><h2>{request.neighbourName}</h2><p className="request-line">{formatDate(request.start)} · {formatTime(request.start)}–{formatTime(request.end)}</p></div>
+        <span className={statusClass(request.status)}>{statusText(request.status)}</span>
+      </div>
+      <dl className="detail-list"><div className="detail"><dt>Dogs</dt><dd>{request.dogNames.join(", ")}</dd></div></dl>
+      {pending && <ConfirmAction label="Cancel request" explanation={"Cancel this request to " + request.neighbourName + "? This can’t be undone."} onConfirm={onCancel} />}
+      {!cancelled && request.status !== "declined" && <div className="checkins"><h2>Check-ins</h2>
+        {request.checkins.length === 0 ? <p className="empty">No check-ins yet.</p> : request.checkins.map(checkin =>
+          <div className="checkin" key={checkin.id}><p>{checkin.message}</p><time dateTime={checkin.created_at}>{formatDate(checkin.created_at)}</time></div>)}
+      </div>}
+    </article>
+    <div className="button-row section">
+      <button className="secondary" onClick={onHome}>Back to home</button>
+      {request.status === "declined" && <button className="primary" onClick={onAskOther}>Ask another neighbour</button>}
+    </div>
+  </>;
 }
 
 function CompletedSitActions({ request, onRate, onAskAgain }: { request: RequestSummary; onRate: (id: string, stars: number, thanks: string) => Promise<void>; onAskAgain: () => void }) {

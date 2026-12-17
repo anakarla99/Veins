@@ -7,7 +7,7 @@ export async function currentProfile() {
   if (!user) redirect("/sign-in");
 
   const { data, error } = await supabase.from("profiles")
-    .select("display_name,village_or_area")
+    .select("display_name,village_or_area,avatar")
     .eq("id", user.id)
     .single();
 
@@ -15,6 +15,7 @@ export async function currentProfile() {
     id: user.id,
     name: data?.display_name?.trim() || user.user_metadata?.full_name || "",
     email: user.email ?? "",
+    avatar: data?.avatar ?? null,
     area: data?.village_or_area ?? "",
     unavailable: Boolean(error),
   };

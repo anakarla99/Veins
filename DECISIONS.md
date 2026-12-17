@@ -66,3 +66,11 @@
 - A row in the notifications table is the evidence that the app attempted the send and records whether it succeeded or failed.
 
 - **Resend** is configured with a local `RESEND_API_KEY` from the free plan. Resend currently lists 3,000 transactional emails per month, a 100-email daily limit, and up to 3 verified domains on Free; until a sending domain is verified, the demo uses the account email for both Pere and Marta in `supabase/seed.sql`.
+
+## Neighbour trust and live requests
+
+- Distance is straight-line, not walking time. We compare the centres of Google-selected areas with the Haversine formula, without a second paid routing call. Manual locations stay valid but get no invented distance.
+- Either person can disconnect. Past requests remain readable by their participants, but photos and area coordinates disappear from the shared view and new requests need an active connection. Unused links can be revoked.
+- Profile photos are optional. The browser crops and re-encodes a 160px JPEG; Postgres stores only the thumbnail (64 KiB maximum). Simple for this small network, but object storage would scale better.
+- Supabase Realtime updates the Sits badge and list while the app is open. A periodic check covers missed events and reconnects. Email still reaches people away from the app.
+- Owners cancel pending requests, not accepted sits. A conditional update and database policies protect against simultaneous replies. Cancellation preserves history without granting sitter access to care details.

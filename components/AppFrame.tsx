@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { supabase } from "../lib/supabase";
 
 const tabs = [
@@ -34,17 +34,78 @@ export default function AppFrame({ children }: { children: ReactNode }) {
           <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={tabs[1][2]} /></svg>
           veïns
         </a>
-        {!signedOut && <a className="invite" href="/connections">+ Invite a neighbour</a>}
+        {!signedOut && <a className="invite" href="/connections">Neighbours</a>}
       </header>
       {children}
       {!signedOut && <nav className="tabs" aria-label="Main">
         {tabs.map(([href, label, icon]) => (
           <a key={href} href={href} aria-current={(path === "/" ? "/owner" : path) === href ? "page" : undefined}>
             <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon} /></svg>
-            {label}
+            <span>{label}{href === "/neighbour" && <PendingCount />}</span>
           </a>
         ))}
       </nav>}
     </div>
   );
+}
+
+function PendingCount() {
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    let stopped = false;
+    let version = 0;
+    let channel: ReturnType<typeof supabase.channel> | undefined;
+    let timer: number | undefined;
+    let retry: number | undefined;
+
+    async function watch() {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (stopped) return;
+      if (!user) {
+        retry = window.setTimeout(watch, 15000);
+        return;
+      }
+      const userId = user.id;
+      async function refresh() {
+        if (stopped || document.hidden) return;
+        const current = ++version;
+        const result = await supabase.from("requests").select("id", { count: "exact", head: true })
+          .eq("sitter_id", userId).eq("status", "pending");
+        if (!stopped && current === version && result.count !== null) setCount(result.count);
+      }
+      function notify() {
+        if (stopped) return;
+        void refresh();
+        window.dispatchEvent(new Event("veins:sits"));
+      }
+      channel = supabase.channel("incoming:" + userId)
+        .on("postgres_changes", {
+          event: "*", schema: "public", table: "requests", filter: "sitter_id=eq." + userId,
+        }, notify)
+        .subscribe(status => { if (status === "SUBSCRIBED") notify(); });
+      void refresh();
+      timer = window.setInterval(refresh, 15000);
+      document.addEventListener("visibilitychange", refresh);
+      window.addEventListener("veins:answered", refresh);
+      cleanup = () => {
+        document.removeEventListener("visibilitychange", refresh);
+        window.removeEventListener("veins:answered", refresh);
+      };
+    }
+
+    let cleanup = () => {};
+    void watch();
+    return () => {
+      stopped = true;
+      cleanup();
+      window.clearTimeout(retry);
+      window.clearInterval(timer);
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, []);
+
+  return <span aria-live="polite" aria-atomic="true">
+    {count > 0 && <span className="pending-count" aria-label={count + " pending requests"}>{count}</span>}
+  </span>;
 }

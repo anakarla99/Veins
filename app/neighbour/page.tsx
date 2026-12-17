@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import Avatar from "../../components/Avatar";
 import { supabase } from "../../lib/supabase";
 
 type Dog = { id: string; name: string; care_details: string };
@@ -8,6 +9,7 @@ type Checkin = { id: string; message: string; created_at: string };
 type Sit = {
   id: string;
   requester: string;
+  photo: string | null;
   start: string;
   end: string;
   status: string;
@@ -29,7 +31,7 @@ async function fetchSits(): Promise<Sit[]> {
   const owners = [...new Set(rows.map(row => row.requester_id))];
   // The participant view exposes names, never private contact details.
   const [profiles, links, messages] = await Promise.all([
-    supabase.from("visible_profiles").select("id,display_name").in("id", owners),
+    supabase.from("visible_profiles").select("id,display_name,avatar").in("id", owners),
     supabase.from("request_dogs").select("request_id,dog_id").in("request_id", ids),
     supabase.from("checkins").select("id,request_id,message,created_at")
       .in("request_id", ids).order("created_at"),
@@ -43,15 +45,16 @@ async function fetchSits(): Promise<Sit[]> {
     : { data: [], error: null };
   if (dogs.error) throw dogs.error;
 
-  const names = new Map(profiles.data.map(profile => [profile.id, profile.display_name]));
+  const names = new Map(profiles.data.map(profile => [profile.id, profile]));
   const dogMap = new Map(dogs.data.map(dog => [dog.id, dog as Dog]));
   return rows.map(row => ({
     ...row,
-    requester: names.get(row.requester_id)?.trim() || "A neighbour",
+    photo: names.get(row.requester_id)?.avatar ?? null,
+    requester: names.get(row.requester_id)?.display_name?.trim() || "A neighbour",
     dogs: links.data.filter(link => link.request_id === row.id)
       .map(link => dogMap.get(link.dog_id)).filter((dog): dog is Dog => !!dog),
     checkins: messages.data.filter(message => message.request_id === row.id),
-  }));
+  })).sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending"));
 }
 
 export default function NeighbourPage() {
@@ -77,9 +80,18 @@ export default function NeighbourPage() {
     void refresh();
     const update = () => { if (!document.hidden) void refresh(); };
     const timer = window.setInterval(update, 10000);
+    // Dog links are inserted just after the request itself.
+    let debounce: number;
+    const incoming = () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(update, 500);
+    };
+    window.addEventListener("veins:sits", incoming);
     document.addEventListener("visibilitychange", update);
     return () => {
       version.current++;
+      window.clearTimeout(debounce);
+      window.removeEventListener("veins:sits", incoming);
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
     };
@@ -136,6 +148,7 @@ function SitCard({ sit, refresh }: { sit: Sit; refresh: () => Promise<void> }) {
         setMessage("");
         setSent(true);
       }
+      if (route === "status" && !checkin) window.dispatchEvent(new Event("veins:answered"));
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save your update. Please try again.");
@@ -152,19 +165,21 @@ function SitCard({ sit, refresh }: { sit: Sit; refresh: () => Promise<void> }) {
   return (
     <article className="card neighbour-request">
       <div className="request-meta">
-        <h2>From {sit.requester}</h2>
+        <div className="person"><Avatar name={sit.requester} photo={sit.photo} /><h2>From {sit.requester}</h2></div>
         <span className={"status " + sit.status}>{sit.status}</span>
       </div>
       <p className="request-line">
         {new Date(sit.start).toLocaleDateString(undefined, { dateStyle: "medium" })} · {" "}
         {new Date(sit.start).toLocaleTimeString([], { timeStyle: "short" })}–{new Date(sit.end).toLocaleTimeString([], { timeStyle: "short" })}
       </p>
+      {sit.status === "cancelled" ? <p className="subtle">The owner cancelled this request.</p> :
       <section className="care-list" aria-label="Care details">
         {sit.dogs.map(dog => <div className="care-item" key={dog.id}>
           <strong>{dog.name}</strong><p>{dog.care_details || "No care details."}</p>
         </div>)}
-      </section>
-      {sit.status === "pending" && <div className="button-row section">
+      </section>}
+      {sit.status === "pending" && !sit.dogs.length && <p role="status">Loading dog details…</p>}
+      {sit.status === "pending" && sit.dogs.length > 0 && <div className="button-row section">
         <button className="primary" disabled={!!busy} onClick={() => submit("accepted")}>Accept</button>
         <button className="secondary" disabled={!!busy} onClick={() => submit("declined")}>Decline</button>
       </div>}
