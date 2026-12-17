@@ -199,3 +199,7 @@ button:disabled { opacity: .58; }
 .guest-share .primary { margin-bottom: 8px; }
 .guest-share, .guest .connection { overflow-wrap: anywhere; }
 .guest .checkin-form { margin-top: 20px; }
+.network-nav { display: grid; grid-template-columns: 1fr 1.15fr 1.2fr; gap: 3px; padding: 4px; background: var(--accent-soft); border-radius: 15px; }
+.network-nav button { border: none; padding: 5px 2px; min-height: 46px; border-radius: 12px; color: var(--accent-dark); font-weight: 700; font-size: .81rem; background: transparent; }
+.network-nav button[aria-pressed=true] { background: white; box-shadow: 0 1px 5px #163a3020; }
+.connection .request-meta + .secondary { margin-top: 12px; }

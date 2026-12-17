@@ -21,3 +21,9 @@ test("chat drafts keep punctuation and unicode inside one text parameter", () =>
     assert.deepEqual([...url.searchParams], [["text", draft]]);
   }
 });
+
+test("a missing or invalid number never opens a general WhatsApp picker", () => {
+  for (const handle of ["", undefined, "?", "123456789?text=other"]) {
+    assert.throws(() => messageLink({ channel: "WhatsApp", handle }, "Hi"));
+  }
+});

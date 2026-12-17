@@ -87,3 +87,9 @@
 An owner can save a tracked sit without requiring the sitter to register. WhatsApp opens a draft; it does not report delivery. The sitter opens a private link to respond and send updates, not a bot that reads personal chats.
 
 Guest requests reuse the existing pets, history and check-ins. A random bearer token lives outside the Realtime publication. The URL fragment keeps it out of HTTP page requests. Anyone with the link can act as the guest, so only pet names, species, times and status are exposed. The owner can revoke access. The database enforces expiry, pending-only replies and check-ins during the accepted time window. No service key is sent to guests.
+
+## Discovery is not an address book
+
+- Nearby is off by default for each profile. You can browse after choosing an area without listing yourself. The signed-in discovery function compares rounded area centres within 15 km, returns a first name and a distance band, and never returns phones, email, coordinates, photos or raw location labels.
+- A connection request shares the sender’s first name and distance range inside Veïns. It is not a sit request. Acceptance permits in-app care requests, not access to private contacts. Declining prevents another introduction from the same person.
+- WhatsApp opens a draft for one number the owner saved explicitly. No broadcast or discovery-to-phone lookup. A database trigger rejects guest requests without an owner-matched WhatsApp contact; changing a number detaches old links rather than redirecting them. A recipient can still forward a bearer link, so owners can revoke it.

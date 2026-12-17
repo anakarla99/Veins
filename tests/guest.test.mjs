@@ -10,7 +10,9 @@ test("the private link survives WhatsApp draft encoding", () => {
   const draft = url.searchParams.get("text");
   assert.ok(draft.includes("Coco & Pip"));
   assert.ok(draft.endsWith("https://example.test/guest#abc"));
-  assert.equal(new URL(whatsappInvite("https://example.test","abc","Pip","Fri").href).pathname, "/");
+  for (const number of [undefined, "", "123", "1234567?text=other"]) {
+    assert.throws(() => whatsappInvite("https://example.test", "abc", "Pip", "Fri", number));
+  }
 });
 
 test("expiry only changes open guest sit labels", () => {

@@ -18,6 +18,8 @@ export default function ProfileForm({ profile, onboarding = false }: Props) {
   const [changingArea, setChangingArea] = useState(!profile.area);
   const [busy, setBusy] = useState<"save" | "photo" | "logout" | null>(null);
   const [error, setError] = useState("");
+  const [discoverable, setDiscoverable] = useState(profile.discoverable);
+  const located = changingArea ? !!location : profile.located;
   const [avatar, setAvatar] = useState<string | null>(profile.avatar);
 
   async function pickPhoto(file: File) {
@@ -69,7 +71,7 @@ export default function ProfileForm({ profile, onboarding = false }: Props) {
         google_place_id: location?.placeId ?? null,
       } : {};
       const { error } = await supabase.from("profiles")
-        .update({ display_name: name.trim(), ...(avatar !== profile.avatar ? { avatar } : {}), ...place })
+        .update({ display_name: name.trim(), discoverable: located && discoverable, ...(avatar !== profile.avatar ? { avatar } : {}), ...place })
         .eq("id", profile.id).select("id").single();
       if (error) throw error;
       window.location.replace(onboarding ? "/pets?onboarding=1" : "/owner");
@@ -137,7 +139,17 @@ export default function ProfileForm({ profile, onboarding = false }: Props) {
                   <button type="button" className="back-button" onClick={() => { setArea(""); setChangingArea(true); }}>Change</button>
                 </div>
               </>}
-              <p className="subtle">Your neighbours can see your name and area. Choose a neighbourhood from the suggestions for distance estimates, not a street address.</p>
+              <p className="subtle">Your accepted connections can see your name and area. Choose a neighbourhood from the suggestions for distance estimates, not a street address.</p>
+            </div>
+            <div className="field">
+              <label className="dog-option">
+                <input type="checkbox" checked={located && discoverable} disabled={!located}
+                  onChange={event => setDiscoverable(event.target.checked)} />
+                Show me to nearby neighbours
+              </label>
+              <p className="subtle">{located
+                ? "Only your first name and a distance range appear within 15 km. No phone number, email or photo. Turning this off withdraws pending introductions."
+                : "Choose an area from the suggestions to enable this. You can browse without being listed."}</p>
             </div>
             <button type="submit" className="primary" disabled={!!busy}>
               {busy === "save" ? "Saving…" : onboarding ? "Continue to your pets" : "Save changes"}

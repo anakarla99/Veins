@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Nearby, { type LocalNeighbour } from "../../components/Nearby";
+import { type Contact, messageLink } from "../../lib/contacts";
 import Contacts from "../../components/Contacts";
 import Avatar from "../../components/Avatar";
 import ConfirmAction from "../../components/ConfirmAction";
@@ -12,6 +14,8 @@ type Invite = { id: string; created_at: string; invite_token: string };
 type Connection = Neighbour & { connectionId: string };
 
 export default function ConnectionsPage() {
+  const [tab, setTab] = useState<"Nearby" | "Connections" | "Private contacts">("Nearby");
+  const [local, setLocal] = useState<{ people: LocalNeighbour[]; located: boolean; visible: boolean } | null>(null);
   const [people, setPeople] = useState<Connection[] | null>(null);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [error, setError] = useState("");
@@ -24,6 +28,17 @@ export default function ConnectionsPage() {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error();
+      const [profile, nearby] = await Promise.all([
+        supabase.from("profiles").select("latitude,longitude,discoverable").eq("id", user.id).single(),
+        supabase.rpc("nearby_neighbours"),
+      ]);
+      if (current !== version.current) return;
+      if (profile.error || nearby.error) throw new Error();
+      setLocal({
+        people: nearby.data,
+        located: profile.data.latitude != null && profile.data.longitude != null,
+        visible: profile.data.discoverable,
+      });
       const { data, error } = await supabase.from("connections")
         .select("id,inviter_id,invitee_id,status,created_at,invite_token")
         .or("inviter_id.eq." + user.id + ",invitee_id.eq." + user.id)
@@ -79,15 +94,21 @@ export default function ConnectionsPage() {
   return <main className="shell"><div className="content">
     <p className="eyebrow">Your network</p>
     <h1>Neighbours</h1>
-    <p className="lede">Invite someone to Veïns or save a private WhatsApp or Telegram contact.</p>
-    <button className="primary" onClick={createInvite} disabled={creating}>{creating ? "Creating…" : "Create invite link"}</button>
+    <div className="network-nav" role="group" aria-label="Neighbour lists">
+      {(["Nearby", "Connections", "Private contacts"] as const).map(item =>
+        <button key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>{item}</button>)}
+    </div>
     {error && <p className="error" role="alert">{error} <button className="back-button" onClick={refresh}>Retry</button></p>}
+    {tab === "Nearby" && (local ? <Nearby {...local} refresh={refresh} /> : !error && <p role="status">Finding neighbours…</p>)}
+    {tab === "Private contacts" && <Contacts />}
+    {tab === "Connections" && <>
+    <p className="lede section">Ask a connection for pet care in Veïns, or invite someone you already know.</p>
+    <button className="primary" onClick={createInvite} disabled={creating}>{creating ? "Creating…" : "Create invite link"}</button>
     {!people && !error && <p role="status">Loading neighbours…</p>}
     {invites.length > 0 && <section className="section neighbour-list">
       <button className="back-button" aria-expanded={showInvites} onClick={() => setShowInvites(!showInvites)}>{showInvites ? "Hide" : "Show"} unused invites ({invites.length})</button>
       {showInvites && invites.map(invite => <InviteCard key={invite.id} invite={invite} revoke={() => remove(invite.id, "pending")} />)}
     </section>}
-    <Contacts />
     {people && <section className="section neighbour-list">
       <h2>On Veïns · {people.length}</h2>
       {people.length === 0 ? <p className="empty">When someone accepts your invite, they’ll appear here.</p>
@@ -97,10 +118,11 @@ export default function ConnectionsPage() {
           <Avatar name={person.name} photo={person.avatar} />
           <div><h3>{person.name}</h3><span className="subtle">{[person.area, distanceLabel(person.km)].filter(Boolean).join(" · ")}</span></div>
         </div>
-        <ConfirmAction label="Remove neighbour" explanation={"Disconnect from " + person.name + "? Existing requests stay in place. You’ll need a new invite to reconnect."}
+        <ConfirmAction label="Remove neighbour" explanation={"Disconnect from " + person.name + "? Existing requests stay in place. You’ll need to connect again to make new requests."}
           onConfirm={() => remove(person.connectionId, "accepted")} />
       </article>)}
     </section>}
+    </>}
   </div></main>;
 }
 
@@ -117,10 +139,37 @@ function InviteCard({ invite, revoke }: { invite: Invite; revoke: () => Promise<
     </label>
     <div className="button-row">
       <button className="secondary" onClick={copy}>Copy link</button>
-      <a className="primary" href={"https://wa.me/?text=" + encodeURIComponent("Join me on Veins for pet care: " + link)} target="_blank" rel="noreferrer">WhatsApp</a>
       <a className="secondary" href={"https://t.me/share/url?url=" + encodeURIComponent(link) + "&text=" + encodeURIComponent("Join me on Veïns for pet care. This invite works once.")} target="_blank" rel="noreferrer">Telegram</a>
     </div>
+    <SavedInvite link={link} />
     {notice && <p role="status">{notice}</p>}
     <ConfirmAction label="Revoke link" explanation="Anyone with this link will no longer be able to use it." onConfirm={revoke} />
   </article>;
+}
+
+function SavedInvite({ link }: { link: string }) {
+  const [people, setPeople] = useState<Contact[] | null>(null);
+  const [selected, setSelected] = useState("");
+  const [error, setError] = useState(false);
+  async function choose() {
+    const result = await supabase.from("pet_contacts").select("id,name,channel,handle")
+      .eq("channel", "WhatsApp").order("name");
+    setError(!!result.error);
+    setPeople(result.data);
+  }
+  const person = people?.find(item => item.id === selected);
+  if (!people) return <button className="back-button" onClick={choose}>
+    {error ? "Retry loading saved contacts" : "Invite a saved WhatsApp contact"}
+  </button>;
+  if (!people.length) return <p className="subtle">Save a WhatsApp number in Private contacts first.</p>;
+  return <>
+    <label className="field">Your saved WhatsApp contacts
+      <select value={selected} onChange={event => setSelected(event.target.value)}>
+        <option value="">Choose one contact</option>
+        {people.map(p => <option key={p.id} value={p.id}>{p.name} · +{p.handle}</option>)}
+      </select>
+    </label>
+    {person && <a className="primary" href={messageLink(person, "Join me on Veïns for pet care: " + link)}
+      target="_blank" rel="noreferrer">Open WhatsApp for {person.name} ↗</a>}
+  </>;
 }

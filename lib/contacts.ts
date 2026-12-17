@@ -11,6 +11,9 @@ export function normalizeHandle(channel: Channel, value: string) {
 }
 
 export function messageLink(person: Contact, text: string) {
+  if (!person.handle || normalizeHandle(person.channel, person.handle) !== person.handle) {
+    throw new Error("Select a valid private contact");
+  }
   const base = person.channel === "WhatsApp" ? "https://wa.me/" : "https://t.me/";
   return base + encodeURIComponent(person.handle) + "?text=" + encodeURIComponent(text);
 }

@@ -64,17 +64,16 @@ export default function Contacts({ request, createGuest, disabled = false }: { r
     {createGuest && <GuestForm contacts={contacts ?? []} create={createGuest} disabled={disabled} />}
     <h2>{request ? "Message only" : "Private contacts"}</h2>
     <p className="subtle">{request
-      ? "Opens a draft with the pets and times. You send it. Replies stay in chat and won’t create a Veïns booking."
-      : "Save someone who doesn’t use Veïns. Only you can see these details. Adding a contact sends nothing."}</p>
+      ? "Only saved numbers can receive WhatsApp drafts. Replies stay in chat and won’t create a Veïns booking."
+      : "Only you can see the numbers and usernames you save. WhatsApp opens for one saved number at a time. Nothing is sent automatically."}</p>
     {request && typeof window !== "undefined" && <>
       <p className="draft-text">{request}</p>
       <div className="button-row">
-        <a className="secondary" target="_blank" rel="noreferrer" href={"https://wa.me/?text=" + encodeURIComponent(request)}>Pick in WhatsApp ↗</a>
         <a className="secondary" target="_blank" rel="noreferrer" href={"https://t.me/share/url?url=" + encodeURIComponent(window.location.origin) + "&text=" + encodeURIComponent(request)}>Pick in Telegram ↗</a>
       </div>
     </>}
     {!contacts && !error && <p role="status">Loading contacts…</p>}
-    {contacts && !draft && <button className="secondary" onClick={() => edit(empty)}>+ Add contact</button>}
+    {contacts && !draft && <button className="secondary" onClick={() => edit(empty)}>+ Add private contact</button>}
     {draft && <form className="card form-card" onSubmit={save}>
       <label className="field">Name
         <input id="contact-name" maxLength={80} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />
